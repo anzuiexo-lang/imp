@@ -1,0 +1,1 @@
+Impaler Blade (damage 1200, klik kiri = tebas, klik kanan = tusuk semua musuh di dekat) dan Impaler Charm (terbang, +damage, +crit chance, +170% crit damage).
