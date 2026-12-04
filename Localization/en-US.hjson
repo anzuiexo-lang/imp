@@ -1,0 +1,28 @@
+Mods: {
+	ImpalerMod: {
+		Items: {
+			ImpalerBlade: {
+				DisplayName: Impaler Blade
+				Tooltip:
+					'''
+					Left click: slash
+					Right click: impales every enemy nearby
+					'''
+			}
+			ImpalerCharm: {
+				DisplayName: Impaler Charm
+				Tooltip:
+					'''
+					Grants flight (hold Jump to rise, Down to descend)
+					+50% damage, +25% critical chance
+					+170% critical damage
+					'''
+			}
+		}
+		Projectiles: {
+			ImpalerSpike: {
+				DisplayName: Impaler Spike
+			}
+		}
+	}
+}
