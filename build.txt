@@ -1,0 +1,4 @@
+displayName = Impaler Mod
+author = user
+version = 0.1
+buildIgnore = *.csproj, *.user, obj\*, bin\*, .vs\*, .github\*
