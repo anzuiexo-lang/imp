@@ -1,1 +1,33 @@
+name: Build tmod
+on:
+  workflow_dispatch:
+    inputs:
+      tml_version:
+        description: "Versi tModLoader (samakan dengan di HP), contoh v2026.07.3.0, atau latest"
+        default: latest
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Download tModLoader
+        run: |
+          mkdir tml && cd tml
+          V="${{ github.event.inputs.tml_version }}"
+          if [ "$V" = "latest" ]; then URL="https://github.com/tModLoader/tModLoader/releases/latest/download/tModLoader.zip"; else URL="https://github.com/tModLoader/tModLoader/releases/download/$V/tModLoader.zip"; fi
+          curl -fL -o tml.zip "$URL"
+          unzip -q tml.zip
+      - name: Build mod
+        run: |
+          mkdir -p save/ModSources
+          cp -r . save/ModSources/ImpalerMod || true
+          cp tml/tModLoader.targets save/ModSources/ 2>/dev/null || true
+          dotnet tml/tModLoader.dll -build "$PWD/save/ModSources/ImpalerMod" -tmlsavedirectory "$PWD/save"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ImpalerMod-tmod
+          path: save/Mods/*.tmod
 
