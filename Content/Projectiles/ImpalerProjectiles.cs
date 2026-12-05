@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
 using Terraria;
+using Terraria.Audio;
 using Terraria.GameContent;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -53,21 +54,23 @@ namespace ImpalerMod.Content.Projectiles
     {
     }
 
-    // Slash klik kiri: melesat ke arah kursor lalu mengejar musuh terdekat
+    // Slash klik kiri: besar, melesat ke arah kursor lalu mengejar musuh terdekat
     public class ImpalerSlash : ModProjectile
     {
+        private const float DrawScale = 2.2f;
+
         public override void SetStaticDefaults() {
             ProjectileID.Sets.TrailCacheLength[Type] = 8;
             ProjectileID.Sets.TrailingMode[Type] = 2;
         }
 
         public override void SetDefaults() {
-            Projectile.width = 70;
-            Projectile.height = 70;
+            Projectile.width = 140;
+            Projectile.height = 140;
             Projectile.friendly = true;
             Projectile.hostile = false;
             Projectile.DamageType = DamageClass.Melee;
-            Projectile.penetrate = 5;
+            Projectile.penetrate = 6;
             Projectile.timeLeft = 80;
             Projectile.tileCollide = false;
             Projectile.ignoreWater = true;
@@ -77,7 +80,7 @@ namespace ImpalerMod.Content.Projectiles
 
         private NPC FindTarget() {
             NPC best = null;
-            float bestDist = 800f;
+            float bestDist = 900f;
             for (int i = 0; i < Main.maxNPCs; i++) {
                 NPC n = Main.npc[i];
                 if (!n.CanBeChasedBy(Projectile))
@@ -102,24 +105,24 @@ namespace ImpalerMod.Content.Projectiles
             Lighting.AddLight(Projectile.Center, 1f, 0.2f, 0.25f);
 
             if (Main.rand.NextBool(2)) {
-                Dust d = Dust.NewDustDirect(Projectile.Center - new Vector2(8f), 16, 16, DustID.RedTorch, 0f, 0f, 100, default, 1.4f);
+                Dust d = Dust.NewDustDirect(Projectile.Center - new Vector2(30f), 60, 60, DustID.RedTorch, 0f, 0f, 100, default, 1.6f);
                 d.noGravity = true;
                 d.velocity = -Projectile.velocity * 0.1f;
 
-                Dust smoke = Dust.NewDustDirect(Projectile.Center - new Vector2(8f), 16, 16, DustID.Smoke, 0f, 0f, 200, Color.Black, 1.6f);
+                Dust smoke = Dust.NewDustDirect(Projectile.Center - new Vector2(30f), 60, 60, DustID.Smoke, 0f, 0f, 200, Color.Black, 1.8f);
                 smoke.noGravity = true;
                 smoke.velocity = -Projectile.velocity * 0.05f;
             }
         }
 
         public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone) {
-            for (int i = 0; i < 10; i++) {
-                Dust d = Dust.NewDustDirect(target.Center - new Vector2(10f), 20, 20, DustID.RedTorch, 0f, 0f, 100, default, 1.6f);
+            for (int i = 0; i < 12; i++) {
+                Dust d = Dust.NewDustDirect(target.Center - new Vector2(10f), 20, 20, DustID.RedTorch, 0f, 0f, 100, default, 1.7f);
                 d.noGravity = true;
-                d.velocity = Main.rand.NextVector2Circular(6f, 6f);
+                d.velocity = Main.rand.NextVector2Circular(7f, 7f);
             }
             if (Projectile.owner == Main.myPlayer)
-                Projectile.NewProjectile(Projectile.GetSource_FromThis(), target.Bottom, Vector2.Zero, ModContent.ProjectileType<ImpalerBurst>(), 0, 0f, Projectile.owner, 0.7f);
+                Projectile.NewProjectile(Projectile.GetSource_FromThis(), target.Bottom, Vector2.Zero, ModContent.ProjectileType<ImpalerBurst>(), 0, 0f, Projectile.owner, 0.8f);
         }
 
         public override bool PreDraw(ref Color lightColor) {
@@ -130,11 +133,11 @@ namespace ImpalerMod.Content.Projectiles
                     continue;
                 float t = 1f - i / (float)Projectile.oldPos.Length;
                 Vector2 pos = Projectile.oldPos[i] + Projectile.Size / 2f - Main.screenPosition;
-                Main.EntitySpriteDraw(tex, pos, null, new Color(255, 50, 70, 0) * (t * 0.4f), Projectile.oldRot[i], origin, 0.8f + 0.2f * t, SpriteEffects.None, 0);
+                Main.EntitySpriteDraw(tex, pos, null, new Color(255, 50, 70, 0) * (t * 0.4f), Projectile.oldRot[i], origin, DrawScale * (0.8f + 0.2f * t), SpriteEffects.None, 0);
             }
             Vector2 center = Projectile.Center - Main.screenPosition;
-            Main.EntitySpriteDraw(tex, center, null, new Color(255, 40, 60, 0) * 0.6f, Projectile.rotation, origin, 1.15f, SpriteEffects.None, 0);
-            Main.EntitySpriteDraw(tex, center, null, Color.White, Projectile.rotation, origin, 1f, SpriteEffects.None, 0);
+            Main.EntitySpriteDraw(tex, center, null, new Color(255, 40, 60, 0) * 0.6f, Projectile.rotation, origin, DrawScale * 1.12f, SpriteEffects.None, 0);
+            Main.EntitySpriteDraw(tex, center, null, Color.White, Projectile.rotation, origin, DrawScale, SpriteEffects.None, 0);
             return false;
         }
     }
@@ -143,7 +146,7 @@ namespace ImpalerMod.Content.Projectiles
     // Membuka portal lalu menembakkan pedang tusukan (ImpalerLance) menembus musuh.
     public class ImpalerRift : ModProjectile
     {
-        private const int StabTime = 18;
+        private const int StabTime = 22;
         private Vector2 aim = Vector2.UnitX;
 
         public override void SetDefaults() {
@@ -153,7 +156,7 @@ namespace ImpalerMod.Content.Projectiles
             Projectile.hostile = false;
             Projectile.DamageType = DamageClass.Melee;
             Projectile.penetrate = -1;
-            Projectile.timeLeft = 50;
+            Projectile.timeLeft = 70;
             Projectile.tileCollide = false;
             Projectile.ignoreWater = true;
         }
@@ -168,6 +171,9 @@ namespace ImpalerMod.Content.Projectiles
             int timer = (int)Projectile.localAI[0];
             Lighting.AddLight(Projectile.Center, 0.9f, 0.1f, 0.2f);
 
+            if (timer == 1)
+                SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Portal") { Volume = 0.8f, PitchVariance = 0.1f }, Projectile.Center);
+
             if (timer < StabTime) {
                 Vector2 pos = Projectile.Center + Main.rand.NextVector2CircularEdge(50f, 50f);
                 Dust d = Dust.NewDustPerfect(pos, DustID.RedTorch, (Projectile.Center - pos) * 0.1f, 100, default, 1.4f);
@@ -180,8 +186,10 @@ namespace ImpalerMod.Content.Projectiles
                     d.noGravity = true;
                 }
                 if (Projectile.owner == Main.myPlayer) {
-                    Projectile lance = Projectile.NewProjectileDirect(Projectile.GetSource_FromThis(), Projectile.Center, aim * 46f,
-                        ModContent.ProjectileType<ImpalerLance>(), Projectile.damage, Projectile.knockBack, Projectile.owner);
+                    // jarak tempuh pedang: dari portal sampai menembus musuh
+                    float dist = (t != null ? Vector2.Distance(Projectile.Center, t.Center) : 250f) + 40f;
+                    Projectile lance = Projectile.NewProjectileDirect(Projectile.GetSource_FromThis(), Projectile.Center, aim * 30f,
+                        ModContent.ProjectileType<ImpalerLance>(), Projectile.damage, Projectile.knockBack, Projectile.owner, dist);
                     lance.CritChance = Projectile.CritChance;
                     Projectile.NewProjectile(Projectile.GetSource_FromThis(), Projectile.Center, Vector2.Zero,
                         ModContent.ProjectileType<ImpalerRing>(), 0, 0f, Projectile.owner, 0.8f);
@@ -197,8 +205,8 @@ namespace ImpalerMod.Content.Projectiles
             float s;
             if (timer < StabTime)
                 s = MathHelper.SmoothStep(0f, 1f, timer / (float)StabTime);
-            else if (Projectile.timeLeft < 14)
-                s = Projectile.timeLeft / 14f;
+            else if (Projectile.timeLeft < 16)
+                s = Projectile.timeLeft / 16f;
             else
                 s = 1f + 0.05f * (float)Math.Sin(timer * 0.8f);
 
@@ -211,17 +219,33 @@ namespace ImpalerMod.Content.Projectiles
         }
     }
 
-    // Pedang merah yang keluar dari portal dan menembus musuh
+    // Pedang merah yang keluar dari portal, menembus musuh, lalu tertancap sebentar.
+    // ai[0] = jarak yang harus ditempuh (piksel).
     public class ImpalerLance : ModProjectile
     {
+        private const float Speed = 34f;
+        private const int Life = 50;
+        private Vector2 dir = Vector2.Zero;
+        private static Asset<Texture2D> streakAsset;
+
+        public override void SetStaticDefaults() {
+            const string path = "ImpalerMod/Content/Projectiles/ImpalerStreak";
+            if (ModContent.HasAsset(path))
+                streakAsset = ModContent.Request<Texture2D>(path);
+        }
+
+        public override void Unload() {
+            streakAsset = null;
+        }
+
         public override void SetDefaults() {
-            Projectile.width = 40;
-            Projectile.height = 40;
+            Projectile.width = 56;
+            Projectile.height = 56;
             Projectile.friendly = true;
             Projectile.hostile = false;
             Projectile.DamageType = DamageClass.Melee;
             Projectile.penetrate = -1;
-            Projectile.timeLeft = 12;
+            Projectile.timeLeft = Life;
             Projectile.tileCollide = false;
             Projectile.ignoreWater = true;
             Projectile.usesLocalNPCImmunity = true;
@@ -229,14 +253,30 @@ namespace ImpalerMod.Content.Projectiles
         }
 
         public override void AI() {
-            Projectile.rotation = Projectile.velocity.ToRotation() + MathHelper.PiOver2;
+            if (dir == Vector2.Zero) {
+                dir = Projectile.velocity.SafeNormalize(Vector2.UnitX);
+                Projectile.localAI[0] = Projectile.ai[0]; // sisa jarak
+                SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Stab") { Volume = 0.9f, PitchVariance = 0.1f }, Projectile.Center);
+            }
+            Projectile.rotation = dir.ToRotation() + MathHelper.PiOver2;
+
+            if (Projectile.localAI[0] > 0f) {
+                float step = Math.Min(Speed, Projectile.localAI[0]);
+                Projectile.velocity = dir * step;
+                Projectile.localAI[0] -= step;
+            }
+            else {
+                Projectile.velocity = Vector2.Zero; // tertancap
+            }
+
             Lighting.AddLight(Projectile.Center, 1f, 0.25f, 0.3f);
-            Dust d = Dust.NewDustDirect(Projectile.Center - new Vector2(6f), 12, 12, DustID.RedTorch, 0f, 0f, 100, default, 1.5f);
+            Dust d = Dust.NewDustDirect(Projectile.Center - new Vector2(10f), 20, 20, DustID.RedTorch, 0f, 0f, 100, default, 1.5f);
             d.noGravity = true;
             d.velocity *= 0.2f;
         }
 
         public override void OnHitNPC(NPC target, NPC.HitInfo hit, int damageDone) {
+            SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Impact") { Volume = 0.9f, PitchVariance = 0.15f }, target.Center);
             for (int i = 0; i < 18; i++) {
                 Dust d = Dust.NewDustDirect(target.Center - new Vector2(10f), 20, 20, DustID.RedTorch, 0f, 0f, 100, default, 1.8f);
                 d.noGravity = true;
@@ -250,17 +290,22 @@ namespace ImpalerMod.Content.Projectiles
 
         public override bool PreDraw(ref Color lightColor) {
             Texture2D tex = TextureAssets.Projectile[Type].Value;
-            Texture2D streak = ModContent.Request<Texture2D>("ImpalerMod/Content/Projectiles/ImpalerStreak", AssetRequestMode.ImmediateLoad).Value;
-            Vector2 dir = Projectile.velocity.SafeNormalize(Vector2.UnitX);
+            Vector2 dirNow = dir == Vector2.Zero ? Projectile.velocity.SafeNormalize(Vector2.UnitX) : dir;
             Vector2 center = Projectile.Center - Main.screenPosition;
+            float fade = Math.Min(1f, Projectile.timeLeft / 15f);
+            bool moving = Projectile.localAI[0] > 0f;
 
-            // jejak cahaya di belakang pedang (kepala di kanan, diputar ke arah gerak)
-            Main.EntitySpriteDraw(streak, center + dir * 30f, null, new Color(255, 60, 80, 0), dir.ToRotation(),
-                new Vector2(streak.Width, streak.Height / 2f), new Vector2(1.6f, 1.2f), SpriteEffects.None, 0);
+            // jejak cahaya saat melesat (kepala di kanan, diputar ke arah gerak)
+            if (moving && streakAsset != null && streakAsset.IsLoaded) {
+                Texture2D streak = streakAsset.Value;
+                Main.EntitySpriteDraw(streak, center, null, new Color(255, 60, 80, 0), dirNow.ToRotation(),
+                    new Vector2(streak.Width, streak.Height / 2f), new Vector2(1.8f, 1.3f), SpriteEffects.None, 0);
+            }
 
-            Vector2 origin = tex.Size() / 2f;
-            Main.EntitySpriteDraw(tex, center, null, new Color(255, 40, 60, 0) * 0.5f, Projectile.rotation, origin, 1.35f, SpriteEffects.None, 0);
-            Main.EntitySpriteDraw(tex, center, null, Color.White, Projectile.rotation, origin, 1.2f, SpriteEffects.None, 0);
+            // ujung pedang berada dekat titik pusat, badan memanjang ke belakang
+            Vector2 origin = new Vector2(tex.Width / 2f, tex.Height * 0.12f);
+            Main.EntitySpriteDraw(tex, center, null, new Color(255, 40, 60, 0) * (0.5f * fade), Projectile.rotation, origin, 1.55f, SpriteEffects.None, 0);
+            Main.EntitySpriteDraw(tex, center, null, Color.White * fade, Projectile.rotation, origin, 1.4f, SpriteEffects.None, 0);
             return false;
         }
     }
