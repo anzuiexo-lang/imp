@@ -119,18 +119,19 @@ namespace ImpalerMod.Menu
 
         // --- tab item ---
         private static List<int> allItems;
-        private UIGrid itemGrid;
+        private UIList itemGrid;
         private UIText itemPageText;
         private int itemCat, itemPage, itemAmount = 1;
         private char itemLetter = '*';
         private readonly List<UITextPanel<string>> catBtns = new List<UITextPanel<string>>();
         private readonly List<UITextPanel<string>> letterBtns = new List<UITextPanel<string>>();
         private readonly List<UITextPanel<string>> amountBtns = new List<UITextPanel<string>>();
-        private const int ItemPageSize = 84;
+        private const int ItemPageSize = 80;
+        private const int ItemCols = 8;
 
         // --- tab mob ---
         private static List<int> allNpcs;
-        private UIGrid mobGrid;
+        private UIList mobGrid;
         private UIText mobPageText;
         private int mobCat, mobPage, mobAmount = 1;
         private char mobLetter = '*';
@@ -138,6 +139,7 @@ namespace ImpalerMod.Menu
         private readonly List<UITextPanel<string>> mobLetterBtns = new List<UITextPanel<string>>();
         private readonly List<UITextPanel<string>> mobAmountBtns = new List<UITextPanel<string>>();
         private const int MobPageSize = 60;
+        private const int MobCols = 3;
 
         // --- tab player ---
         private int statMult = 1;
@@ -257,8 +259,9 @@ namespace ImpalerMod.Menu
             c.Append(itemPageText);
             Place(c, Btn(">", () => { itemPage++; RefreshItems(); }, 0.8f), 0.86f, 98f, 0.12f, 28f);
 
-            itemGrid = new UIGrid();
+            itemGrid = new UIList();
             itemGrid.ListPadding = 4f;
+            itemGrid.ManualSortMethod = items => { };
             itemGrid.Left.Set(0f, 0f);
             itemGrid.Top.Set(132f, 0f);
             itemGrid.Width.Set(-28f, 1f);
@@ -314,8 +317,22 @@ namespace ImpalerMod.Menu
             int pages = Math.Max(1, (list.Count + ItemPageSize - 1) / ItemPageSize);
             itemPage = Math.Clamp(itemPage, 0, pages - 1);
             itemGrid.Clear();
-            foreach (int t in list.Skip(itemPage * ItemPageSize).Take(ItemPageSize))
-                itemGrid.Add(new ItemCell(t, GiveItem));
+            UIElement row = null;
+            int n = 0;
+            foreach (int t in list.Skip(itemPage * ItemPageSize).Take(ItemPageSize)) {
+                if (n % ItemCols == 0) {
+                    row = new UIElement();
+                    row.Width.Set(0f, 1f);
+                    row.Height.Set(50f, 0f);
+                    itemGrid.Add(row);
+                }
+                var cell = new ItemCell(t, GiveItem);
+                cell.Left.Set(0f, (n % ItemCols) / (float)ItemCols);
+                cell.Width.Set(-4f, 1f / ItemCols);
+                cell.Height.Set(46f, 0f);
+                row.Append(cell);
+                n++;
+            }
             itemPageText.SetText((itemPage + 1) + "/" + pages);
         }
 
@@ -362,8 +379,9 @@ namespace ImpalerMod.Menu
             c.Append(mobPageText);
             Place(c, Btn(">", () => { mobPage++; RefreshMobs(); }, 0.8f), 0.86f, 98f, 0.12f, 28f);
 
-            mobGrid = new UIGrid();
+            mobGrid = new UIList();
             mobGrid.ListPadding = 4f;
+            mobGrid.ManualSortMethod = items => { };
             mobGrid.Top.Set(132f, 0f);
             mobGrid.Width.Set(-28f, 1f);
             mobGrid.Height.Set(-132f, 1f);
@@ -420,12 +438,22 @@ namespace ImpalerMod.Menu
             int pages = Math.Max(1, (list.Count + MobPageSize - 1) / MobPageSize);
             mobPage = Math.Clamp(mobPage, 0, pages - 1);
             mobGrid.Clear();
+            UIElement mrow = null;
+            int m = 0;
             foreach (int t in list.Skip(mobPage * MobPageSize).Take(MobPageSize)) {
+                if (m % MobCols == 0) {
+                    mrow = new UIElement();
+                    mrow.Width.Set(0f, 1f);
+                    mrow.Height.Set(34f, 0f);
+                    mobGrid.Add(mrow);
+                }
                 int type = t;
                 var b = Btn(Lang.GetNPCNameValue(t), () => SpawnMob(type), 0.6f);
-                b.Width.Set(168f, 0f);
+                b.Left.Set(0f, (m % MobCols) / (float)MobCols);
+                b.Width.Set(-4f, 1f / MobCols);
                 b.Height.Set(30f, 0f);
-                mobGrid.Add(b);
+                mrow.Append(b);
+                m++;
             }
             mobPageText.SetText((mobPage + 1) + "/" + pages);
         }
