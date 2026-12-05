@@ -19,6 +19,11 @@ namespace ImpalerMod.Content.Items
             player.GetDamage(DamageClass.Generic) += 1.3f;      // +130% damage
             player.GetCritChance(DamageClass.Generic) += 25f;   // +25% crit chance
             player.moveSpeed += 1f;                              // +100% kecepatan gerak
+            player.maxMinions += 35;                             // +35 slot minion
+            player.maxTurrets += 10;                             // +10 slot sentry
+            player.pickSpeed -= 0.72f;                           // ~+250% kecepatan menambang
+            player.GetAttackSpeed(DamageClass.Generic) += 0.5f;  // +50% kecepatan serang
+            player.endurance += 0.2f;                            // -20% damage diterima
             player.statLifeMax2 += 200;                          // +200 max HP
             player.statManaMax2 += 100;                          // +100 max mana
             player.lifeRegen += 8;                               // regen HP
@@ -27,6 +32,7 @@ namespace ImpalerMod.Content.Items
             player.fireWalk = true;                              // kebal blok api
             var mp = player.GetModPlayer<ImpalerPlayer>();
             mp.charmEquipped = true;                             // terbang
+            mp.wingsVisible = !hideVisual;                       // sayap tampil di punggung
             mp.critDamageBonus += 1.7f;                          // +170% crit damage
         }
 

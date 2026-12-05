@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
@@ -52,6 +53,7 @@ namespace ImpalerMod.Content.Items
             if (player.altFunctionUse == 2)
                 return false;
 
+            SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Slash") { Volume = 0.8f, PitchVariance = 0.15f }, player.Center);
             var mp = player.GetModPlayer<ImpalerPlayer>();
             mp.slashCounter++;
             Vector2 dir = velocity.SafeNormalize(Vector2.UnitX);
