@@ -20,15 +20,26 @@ Mods: {
 					Right click: shatters every block in a wide circle around the cursor
 					'''
 			}
+			ImpalerMenu: {
+				DisplayName: Impaler Menu
+				Tooltip:
+					'''
+					Opens the OP menu
+					Item giver, spawn mobs and bosses, set health, mana, damage and more
+					'''
+			}
 			ImpalerCharm: {
 				DisplayName: Impaler Charm
 				Tooltip:
 					'''
-					Grants flight (hold Jump to rise, Down to descend)
+					Grants demon wings and flight (hold Jump to rise, Down to descend)
 					+130% damage, +25% critical chance
 					+100% movement speed
 					+170% critical damage
+					+35 minion slots, +10 sentry slots
+					+250% mining speed, +50% attack speed
 					+200 max life, +100 max mana, life regeneration
+					20% damage reduction
 					Immune to knockback and lava
 					'''
 			}
