@@ -5,8 +5,19 @@ Mods: {
 				DisplayName: Impaler Blade
 				Tooltip:
 					'''
-					Left click: slash
-					Right click: impales every enemy nearby
+					Left click: slash that homes in on enemies
+					Every 4th slash fires a fan of three
+					Right click: a rift opens behind every nearby enemy and
+					impales it for double weapon damage
+					Heals you when it hits
+					'''
+			}
+			ImpalerPickaxe: {
+				DisplayName: Impaler Pickaxe
+				Tooltip:
+					'''
+					Mines anything at extreme speed and range (also chops and hammers)
+					Right click: shatters every block in a wide circle around the cursor
 					'''
 			}
 			ImpalerCharm: {
@@ -14,12 +25,24 @@ Mods: {
 				Tooltip:
 					'''
 					Grants flight (hold Jump to rise, Down to descend)
-					+50% damage, +25% critical chance
+					+130% damage, +25% critical chance
+					+100% movement speed
 					+170% critical damage
+					+200 max life, +100 max mana, life regeneration
+					Immune to knockback and lava
 					'''
 			}
 		}
 		Projectiles: {
+			ImpalerSlash: {
+				DisplayName: Impaler Slash
+			}
+			ImpalerRift: {
+				DisplayName: Impaler Rift
+			}
+			ImpalerLance: {
+				DisplayName: Impaler Lance
+			}
 			ImpalerSpike: {
 				DisplayName: Impaler Spike
 			}
