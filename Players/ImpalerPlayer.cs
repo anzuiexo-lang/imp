@@ -40,11 +40,11 @@ namespace ImpalerMod.Players
 
             // jejak partikel saat melayang/terbang
             if (Main.rand.NextBool(3) && (Player.velocity.Length() > 2f || Player.controlJump)) {
-                Dust d = Dust.NewDustDirect(Player.position, Player.width, Player.height, DustID.PurpleTorch, 0f, 0f, 100, default, 1.3f);
+                Dust d = Dust.NewDustDirect(Player.position, Player.width, Player.height, DustID.RedTorch, 0f, 0f, 100, default, 1.3f);
                 d.noGravity = true;
                 d.velocity *= 0.3f;
             }
-            Lighting.AddLight(Player.Center, 0.4f, 0.2f, 0.7f);
+            Lighting.AddLight(Player.Center, 0.7f, 0.1f, 0.2f);
         }
 
         public override void ModifyHitNPCWithItem(Item item, NPC target, ref NPC.HitModifiers modifiers) {
