@@ -1,1 +1,1 @@
-Impaler Blade (damage 1200, klik kiri = tebas, klik kanan = tusuk semua musuh di dekat) dan Impaler Charm (terbang, +damage, +crit chance, +170% crit damage).
+Impaler Blade (damage 1900): slash homing, portal menusuk musuh (2x damage), lifesteal. Impaler Charm: terbang, +130% damage, +100% kecepatan gerak, +170% crit damage, +200 HP. Impaler Pickaxe: pickaxe super dengan ledakan area di klik kanan.
