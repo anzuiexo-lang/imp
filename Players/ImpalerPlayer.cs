@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.Audio;
 using Terraria.ID;
 using Terraria.ModLoader;
 using Terraria.ModLoader.IO;
@@ -15,12 +16,35 @@ namespace ImpalerMod.Players
         public bool charmEquipped;
         public bool wingsVisible;
         public float critDamageBonus; // 1.7f = +170% crit damage
-        public int slashCounter;      // hitung tembakan pedang (tiap ke-4 = 3 slash)
+        public int slashCounter;      // kombo klik kiri (5 langkah)
+        public int rightSkill;        // urutan skill klik kanan (3 skill bergantian)
+        private int dashTimer;
+        private Vector2 dashDir;
 
         // Pengaturan dari Impaler Menu (tersimpan bersama karakter)
         public int lifeBonus, manaBonus, damageBonus, critBonus, reductionBonus, speedBonus, minionBonus, miningBonus;
         public bool godMode, infMana, infAmmo;
         private bool menuGiven;
+
+        public void StartDash(Vector2 dir) {
+            dashDir = dir.SafeNormalize(Vector2.UnitX);
+            dashTimer = 12;
+        }
+
+        // Crimson Dash: menerjang cepat ke arah kursor, kebal sebentar
+        public override void PreUpdateMovement() {
+            if (dashTimer <= 0)
+                return;
+            dashTimer--;
+            Player.velocity = dashDir * 34f;
+            Player.immune = true;
+            if (Player.immuneTime < 6)
+                Player.immuneTime = 6;
+            Player.armorEffectDrawShadow = true;
+            Player.fallStart = (int)(Player.position.Y / 16f);
+            if (dashTimer == 0)
+                Player.velocity *= 0.3f;
+        }
 
         public override void ResetEffects() {
             charmEquipped = false;
@@ -102,6 +126,26 @@ namespace ImpalerMod.Players
                 d.velocity *= 0.3f;
             }
             Lighting.AddLight(Player.Center, 0.7f, 0.1f, 0.2f);
+
+            // bara api merah naik pelan dari tubuh
+            if (Main.rand.NextBool(5)) {
+                Dust e = Dust.NewDustPerfect(Player.Center + Main.rand.NextVector2Circular(26f, 32f), DustID.RedTorch, new Vector2(0f, -1.3f), 100, default, 1.2f);
+                e.noGravity = true;
+            }
+        }
+
+        // pantulan: kena serangan memicu gelombang kejut merah
+        public override void OnHurt(Player.HurtInfo info) {
+            if (!charmEquipped || Player.whoAmI != Main.myPlayer)
+                return;
+            ImpalerShake.Add(6f);
+            SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Impact") { Volume = 0.8f, Pitch = -0.2f }, Player.Center);
+            Projectile.NewProjectile(Player.GetSource_FromThis(), Player.Center, Vector2.Zero, ModContent.ProjectileType<ImpalerRing>(), 0, 0f, Player.whoAmI, 2.4f);
+            Projectile.NewProjectile(Player.GetSource_FromThis(), Player.Bottom, Vector2.Zero, ModContent.ProjectileType<ImpalerBurst>(), 0, 0f, Player.whoAmI, 1.3f);
+            for (int i = 0; i < 24; i++) {
+                Dust d = Dust.NewDustPerfect(Player.Center, DustID.RedTorch, Main.rand.NextVector2CircularEdge(8f, 8f), 100, default, 1.8f);
+                d.noGravity = true;
+            }
         }
 
         public override void PostUpdate() {
@@ -113,6 +157,17 @@ namespace ImpalerMod.Players
             }
             if (infMana)
                 Player.statMana = Player.statManaMax2;
+
+            // suara kepakan sayap saat terbang
+            if (charmEquipped && (Player.velocity.Y != 0f || Player.controlJump) && Main.GameUpdateCount % 18 == 0)
+                SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Slash") { Volume = 0.22f, Pitch = -0.5f, PitchVariance = 0.1f }, Player.Center);
+
+            // efek mendarat setelah turun cepat dengan sayap
+            if (charmEquipped && Player.whoAmI == Main.myPlayer && Player.velocity.Y == 0f && Player.oldVelocity.Y > 5f) {
+                ImpalerShake.Add(5f);
+                SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Impact") { Volume = 0.7f, PitchVariance = 0.15f }, Player.Bottom);
+                Projectile.NewProjectile(Player.GetSource_FromThis(), Player.Bottom, Vector2.Zero, ModContent.ProjectileType<ImpalerLanding>(), 0, 0f, Player.whoAmI, 1.2f);
+            }
 
             // beri Impaler Menu sekali per sesi kalau belum punya
             if (!menuGiven && Player.whoAmI == Main.myPlayer && Main.GameUpdateCount > 120) {
