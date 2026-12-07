@@ -5,11 +5,9 @@ Mods: {
 				DisplayName: Impaler Blade
 				Tooltip:
 					'''
-					Left click: slash that homes in on enemies
-					Every 4th slash fires a fan of three
-					Right click: a rift opens behind every nearby enemy and
-					impales it for double weapon damage
-					Heals you when it hits
+					Left click combo: 3 homing slashes, a fan of three, then Crimson Dash
+					Right click cycles: Rift Impale, Blood Eruption, Phantom Barrage
+					Heals you when it hits, critical hits shatter into crystals
 					'''
 			}
 			ImpalerPickaxe: {
@@ -40,6 +38,7 @@ Mods: {
 					+250% mining speed, +50% attack speed
 					+200 max life, +100 max mana, life regeneration
 					20% damage reduction
+					Orbiting crystals, ember trail, shockwave when hurt
 					Immune to knockback and lava
 					'''
 			}
@@ -53,6 +52,15 @@ Mods: {
 			}
 			ImpalerLance: {
 				DisplayName: Impaler Lance
+			}
+			ImpalerEruption: {
+				DisplayName: Blood Eruption
+			}
+			ImpalerPhantom: {
+				DisplayName: Phantom Blade
+			}
+			ImpalerDashSlash: {
+				DisplayName: Crimson Dash
 			}
 			ImpalerSpike: {
 				DisplayName: Impaler Spike
