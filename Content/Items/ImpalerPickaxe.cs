@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Terraria;
 using Terraria.Audio;
+using ImpalerMod.Players;
 using Terraria.ID;
 using Terraria.ModLoader;
 
@@ -82,6 +83,7 @@ namespace ImpalerMod.Content.Items
             }
 
             SoundEngine.PlaySound(new SoundStyle("ImpalerMod/Content/Sounds/Quake") { Volume = 0.9f, PitchVariance = 0.1f }, Main.MouseWorld);
+            ImpalerShake.AddAt(Main.MouseWorld, 8f);
             int ring = ModContent.ProjectileType<Projectiles.ImpalerRing>();
             int burst = ModContent.ProjectileType<Projectiles.ImpalerBurst>();
             Projectile.NewProjectile(player.GetSource_ItemUse(Item), Main.MouseWorld, Vector2.Zero, ring, 0, 0f, player.whoAmI, 2.4f);
