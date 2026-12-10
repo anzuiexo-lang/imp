@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using ReLogic.Content;
 using Terraria;
 using Terraria.Audio;
 using Terraria.DataStructures;
 using Terraria.GameContent;
 using Terraria.GameContent.UI;
 using Terraria.GameContent.UI.Elements;
+using Terraria.GameInput;
 using Terraria.ID;
 using Terraria.Localization;
 using Terraria.ModLoader;
@@ -66,304 +66,342 @@ namespace ImpalerMod.Menu
         }
     }
 
-    // ================= elemen UI buatan sendiri =================
-
-    // Tombol bergradasi merah dengan efek hover/pilih dan suara klik
-    internal class FancyButton : UIElement
+    // ================= info bar & ikon =================
+    internal static class MenuInfo
     {
-        public string Text;
-        public float Scale;
-        public bool Selected;
-        public bool AlignLeft;
+        public static string Title = "", Desc = "", Count = "";
 
-        public FancyButton(string text, Action click, float scale = 0.7f) {
-            Text = text;
-            Scale = scale;
-            OnLeftClick += (evt, el) => {
-                SoundEngine.PlaySound(SoundID.MenuTick);
-                click();
-            };
+        public static void Set(string title, string desc) {
+            Title = title ?? "";
+            Desc = desc ?? "";
         }
 
-        public void SetText(string text) => Text = text;
-
-        protected override void DrawSelf(SpriteBatch sb) {
-            Rectangle r = GetDimensions().ToRectangle();
-            Texture2D px = TextureAssets.MagicPixel.Value;
-            bool hover = IsMouseHovering;
-
-            Color top = Selected ? new Color(205, 38, 62) : hover ? new Color(120, 24, 44) : new Color(68, 13, 26);
-            Color bot = Selected ? new Color(120, 14, 34) : hover ? new Color(76, 13, 30) : new Color(34, 6, 14);
-            int half = r.Height / 2;
-            sb.Draw(px, new Rectangle(r.X, r.Y, r.Width, half), top);
-            sb.Draw(px, new Rectangle(r.X, r.Y + half, r.Width, r.Height - half), bot);
-
-            Color border = Selected ? new Color(255, 150, 165) : hover ? new Color(255, 110, 130) : new Color(185, 48, 68);
-            sb.Draw(px, new Rectangle(r.X, r.Y, r.Width, 1), border);
-            sb.Draw(px, new Rectangle(r.X, r.Bottom - 1, r.Width, 1), border * 0.7f);
-            sb.Draw(px, new Rectangle(r.X, r.Y, 1, r.Height), border);
-            sb.Draw(px, new Rectangle(r.Right - 1, r.Y, 1, r.Height), border * 0.7f);
-            if (Selected)
-                sb.Draw(px, new Rectangle(r.X + 2, r.Bottom - 3, r.Width - 4, 2), new Color(255, 200, 210) * 0.8f);
-
-            if (string.IsNullOrEmpty(Text))
-                return;
-            Vector2 size = FontAssets.MouseText.Value.MeasureString(Text);
-            float s = Scale;
-            if (size.X * s > r.Width - 10)
-                s = (r.Width - 10) / size.X;
-            Color tc = Selected || hover ? Color.White : new Color(255, 220, 225);
-            if (AlignLeft)
-                Utils.DrawBorderString(sb, Text, new Vector2(r.X + 8, r.Center.Y + 1), tc, s, 0f, 0.5f);
-            else
-                Utils.DrawBorderString(sb, Text, new Vector2(r.Center.X, r.Center.Y + 1), tc, s, 0.5f, 0.5f);
+        public static void ClearHover() {
+            Title = "";
+            Desc = "";
         }
     }
 
-    // Panel utama: latar gradasi, bara api melayang, bingkai bercahaya, judul dan lambang
-    internal class FancyPanel : UIElement
+    internal static class Icons
     {
-        private static float Hash(float v) {
-            float s = (float)Math.Sin(v) * 43758.5453f;
-            return s - (float)Math.Floor(s);
+        public static Action<SpriteBatch, Rectangle> Item(int type) => (sb, r) => {
+            Main.instance.LoadItem(type);
+            Texture2D tex = TextureAssets.Item[type].Value;
+            DrawAnimation anim = Main.itemAnimations[type];
+            Rectangle frame = anim != null ? anim.GetFrame(tex) : tex.Frame();
+            Fit(sb, tex, frame, r, 1.8f);
+        };
+
+        public static Action<SpriteBatch, Rectangle> Npc(int type) => (sb, r) => {
+            Main.instance.LoadNPC(type);
+            Texture2D tex = TextureAssets.Npc[type].Value;
+            int frames = Math.Max(1, Main.npcFrameCount[type]);
+            Rectangle frame = new Rectangle(0, 0, tex.Width, tex.Height / frames);
+            Fit(sb, tex, frame, r, 1.6f);
+        };
+
+        public static Action<SpriteBatch, Rectangle> Buff(int type) => (sb, r) => {
+            Texture2D tex = TextureAssets.Buff[type].Value;
+            Fit(sb, tex, tex.Bounds, r, 1.6f);
+        };
+
+        private static void Fit(SpriteBatch sb, Texture2D tex, Rectangle frame, Rectangle area, float maxScale) {
+            if (frame.Width <= 0 || frame.Height <= 0)
+                return;
+            float s = Math.Min(maxScale, Math.Min(area.Width / (float)frame.Width, area.Height / (float)frame.Height));
+            sb.Draw(tex, area.Center.ToVector2(), frame, Color.White, 0f, frame.Size() / 2f, s, SpriteEffects.None, 0f);
+        }
+    }
+
+    internal static class Ui
+    {
+        public static readonly Color PanelFill = new Color(58, 76, 146);
+        public static readonly Color PanelBorder = new Color(12, 14, 40);
+        public static readonly Color SlotFill = new Color(36, 46, 108);
+        public static readonly Color SlotHover = new Color(58, 72, 156);
+        public static readonly Color SlotBorder = new Color(16, 20, 58);
+
+        public static void Box(SpriteBatch sb, Rectangle r, Color fill, Color border) {
+            Texture2D px = TextureAssets.MagicPixel.Value;
+            sb.Draw(px, r, border);
+            sb.Draw(px, new Rectangle(r.X + 2, r.Y + 2, Math.Max(1, r.Width - 4), Math.Max(1, r.Height - 4)), fill);
+            sb.Draw(px, new Rectangle(r.X + 2, r.Y + 2, Math.Max(1, r.Width - 4), 1), Color.White * 0.16f);
         }
 
-        private static void Outline(SpriteBatch sb, Texture2D px, Rectangle r, int w, Color c) {
-            sb.Draw(px, new Rectangle(r.X, r.Y, r.Width, w), c);
-            sb.Draw(px, new Rectangle(r.X, r.Bottom - w, r.Width, w), c);
-            sb.Draw(px, new Rectangle(r.X, r.Y, w, r.Height), c);
-            sb.Draw(px, new Rectangle(r.Right - w, r.Y, w, r.Height), c);
+        public static void At(UIElement parent, UIElement el, float lpx, float lpc, float top, float wpx, float wpc, float h) {
+            el.Left.Set(lpx, lpc);
+            el.Top.Set(top, 0f);
+            el.Width.Set(wpx, wpc);
+            el.Height.Set(h, 0f);
+            parent.Append(el);
+        }
+
+        public static void Say(string text) => Main.NewText(text, new Color(255, 200, 120));
+    }
+
+    // Tombol/slot serbaguna: ikon, label, gaya (emas/hijau/menyala), info saat hover
+    internal class IconButton : UIElement
+    {
+        public Action<SpriteBatch, Rectangle> DrawIcon;
+        public string Label, Title, Desc;
+        public Func<string> DescFunc;
+        public Func<bool> IsOn;
+        public bool Selected, Horizontal;
+        public int Style;            // 0 = emas, 1 = hijau, 2 = menyala (toggle)
+        public float TextScale = 0.75f;
+        public Color? Rim;
+        private readonly Action click;
+
+        public IconButton(Action click, Action<SpriteBatch, Rectangle> icon = null, string label = null, string title = null, string desc = null) {
+            this.click = click;
+            DrawIcon = icon;
+            Label = label;
+            Title = title;
+            Desc = desc;
+            OnLeftClick += (evt, el) => {
+                SoundEngine.PlaySound(SoundID.MenuTick);
+                this.click?.Invoke();
+            };
+        }
+
+        protected override void DrawSelf(SpriteBatch sb) {
+            Rectangle r = GetDimensions().ToRectangle();
+            bool on = IsOn != null ? IsOn() : Selected;
+            bool hover = IsMouseHovering;
+
+            Color fill = hover ? Ui.SlotHover : Ui.SlotFill;
+            Color border = Rim ?? Ui.SlotBorder;
+            if (on) {
+                if (Style == 1) { fill = new Color(48, 165, 72); border = new Color(14, 64, 26); }
+                else if (Style == 2) { fill = new Color(82, 104, 190); border = new Color(250, 236, 150); }
+                else { fill = new Color(238, 194, 64); border = new Color(98, 68, 14); }
+            }
+            Ui.Box(sb, r, fill, border);
+
+            Color textColor = on && Style == 0 ? new Color(60, 36, 8) : Color.White;
+            if (Horizontal && DrawIcon != null) {
+                int pad = 4;
+                Rectangle ir = new Rectangle(r.X + pad, r.Y + pad, r.Height - pad * 2, r.Height - pad * 2);
+                DrawIcon(sb, ir);
+                if (!string.IsNullOrEmpty(Label))
+                    Utils.DrawBorderString(sb, Label, new Vector2(ir.Right + 6, r.Center.Y + 1), Color.White, TextScale, 0f, 0.5f);
+            }
+            else if (DrawIcon != null && !string.IsNullOrEmpty(Label)) {
+                Rectangle ir = new Rectangle(r.X + 6, r.Y + 5, r.Width - 12, (int)(r.Height * 0.55f));
+                DrawIcon(sb, ir);
+                DrawLabel(sb, r, new Vector2(r.Center.X, r.Bottom - 7), 1f);
+            }
+            else if (DrawIcon != null) {
+                DrawIcon(sb, new Rectangle(r.X + 5, r.Y + 5, r.Width - 10, r.Height - 10));
+            }
+            else if (!string.IsNullOrEmpty(Label)) {
+                DrawLabel(sb, r, new Vector2(r.Center.X, r.Center.Y + 1), 0.5f, textColor);
+            }
+
+            if (hover)
+                MenuInfo.Set(Title ?? Label ?? "", DescFunc != null ? DescFunc() : Desc);
+        }
+
+        private void DrawLabel(SpriteBatch sb, Rectangle r, Vector2 pos, float anchorY, Color? color = null) {
+            Vector2 size = FontAssets.MouseText.Value.MeasureString(Label);
+            float s = TextScale;
+            if (size.X * s > r.Width - 8)
+                s = (r.Width - 8) / size.X;
+            Utils.DrawBorderString(sb, Label, pos, color ?? Color.White, s, 0.5f, anchorY);
+        }
+    }
+
+    // Kolom pencarian "Name or id" dengan input keyboard asli (kalau tersedia) dan caret berkedip
+    internal class SearchField : UIElement
+    {
+        public string Text = "";
+        public bool Focused;
+        public Action OnChanged;
+
+        public SearchField() {
+            OnLeftClick += (evt, el) => {
+                Focused = true;
+                Main.clrInput();
+            };
+        }
+
+        public void SetText(string t) {
+            Text = t;
+            OnChanged?.Invoke();
         }
 
         public override void Update(GameTime gameTime) {
             base.Update(gameTime);
-            if (ContainsPoint(Main.MouseScreen))
-                Main.LocalPlayer.mouseInterface = true;
+            if (!Focused)
+                return;
+            PlayerInput.WritingText = true;
+            Main.instance.HandleIME();
+            string nt = Main.GetInputText(Text);
+            if (nt != Text) {
+                Text = nt;
+                OnChanged?.Invoke();
+            }
+            if (Main.mouseLeft && !IsMouseHovering)
+                Focused = false;
         }
 
         protected override void DrawSelf(SpriteBatch sb) {
             Rectangle r = GetDimensions().ToRectangle();
-            Texture2D px = TextureAssets.MagicPixel.Value;
-            float t = Main.GlobalTimeWrappedHourly * 60f;
-
-            // latar gradasi
-            const int strips = 18;
-            for (int i = 0; i < strips; i++) {
-                int y0 = r.Y + r.Height * i / strips;
-                int y1 = r.Y + r.Height * (i + 1) / strips;
-                Color c = Color.Lerp(new Color(52, 9, 19), new Color(13, 3, 8), i / (float)(strips - 1)) * 0.97f;
-                sb.Draw(px, new Rectangle(r.X, y0, r.Width, y1 - y0 + 1), c);
-            }
-
-            // bara api melayang naik
-            for (int i = 0; i < 30; i++) {
-                float sp = 0.25f + Hash(i * 3.7f) * 0.7f;
-                float x = r.X + Hash(i * 7.13f) * r.Width + (float)Math.Sin(t * 0.03f + i) * 6f;
-                float y = r.Bottom - ((t * sp + Hash(i * 1.9f) * r.Height) % r.Height);
-                float a = 0.22f + 0.28f * (float)Math.Sin(t * 0.06f + i * 1.7f);
-                if (a > 0f)
-                    sb.Draw(px, new Rectangle((int)x, (int)y, 2, 2), new Color(255, 80, 100) * a);
-            }
-
-            // bingkai bercahaya
-            float pulse = 0.55f + 0.25f * (float)Math.Sin(t * 0.05f);
-            Outline(sb, px, new Rectangle(r.X - 3, r.Y - 3, r.Width + 6, r.Height + 6), 1, new Color(255, 40, 70) * (0.25f * pulse));
-            Outline(sb, px, new Rectangle(r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2), 1, new Color(255, 70, 95) * (0.5f * pulse));
-            Outline(sb, px, r, 2, new Color(215, 45, 68));
-            Outline(sb, px, new Rectangle(r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8), 1, new Color(120, 20, 40) * 0.7f);
-            // sudut berhias
-            Color corner = new Color(255, 130, 150);
-            foreach (Point p in new[] { new Point(r.X, r.Y), new Point(r.Right - 14, r.Y), new Point(r.X, r.Bottom - 14), new Point(r.Right - 14, r.Bottom - 14) }) {
-                sb.Draw(px, new Rectangle(p.X, p.Y, 14, 2), corner);
-                sb.Draw(px, new Rectangle(p.X, p.Y, 2, 14), corner);
-                sb.Draw(px, new Rectangle(p.X + 12, p.Y, 2, 14), corner * 0.0f);
-            }
-
-            // judul + lambang
-            Vector2 titlePos = new Vector2(r.Center.X, r.Y + 26);
-            Utils.DrawBorderStringBig(sb, "IMPALER MENU", titlePos, new Color(255, 120, 140), 0.55f, 0.5f, 0.5f);
-            Utils.DrawBorderString(sb, "Items  -  Spawner  -  Stats  -  World", new Vector2(r.Center.X, r.Y + 48), new Color(200, 110, 125), 0.55f, 0.5f, 0.5f);
-            Texture2D emblem = ModContent.Request<Texture2D>("ImpalerMod/Content/Items/ImpalerCharm", AssetRequestMode.ImmediateLoad).Value;
-            float bob = (float)Math.Sin(t * 0.05f) * 2f;
-            Vector2 eo = emblem.Size() / 2f;
-            sb.Draw(emblem, new Vector2(r.Center.X - 125, r.Y + 28 + bob), null, Color.White, 0f, eo, 0.95f, SpriteEffects.None, 0f);
-            sb.Draw(emblem, new Vector2(r.Center.X + 125, r.Y + 28 + bob), null, Color.White, 0f, eo, 0.95f, SpriteEffects.FlipHorizontally, 0f);
+            Ui.Box(sb, r, new Color(28, 36, 92), Focused ? new Color(250, 236, 150) : new Color(10, 12, 36));
+            string shown = Text;
+            bool placeholder = string.IsNullOrEmpty(Text) && !Focused;
+            if (placeholder)
+                shown = "Name or id";
+            else if (Focused && (Main.GameUpdateCount / 30) % 2 == 0)
+                shown += "|";
+            Vector2 size = FontAssets.MouseText.Value.MeasureString(shown);
+            float s = 0.85f;
+            if (size.X * s > r.Width - 16)
+                s = (r.Width - 16) / size.X;
+            Utils.DrawBorderString(sb, shown, new Vector2(r.X + 10, r.Center.Y + 1), placeholder ? new Color(150, 165, 215) : Color.White, s, 0f, 0.5f);
+            if (IsMouseHovering)
+                MenuInfo.Set("Search", "Type a name or an item/NPC/buff ID. Tap ABC for the on-screen keyboard.");
         }
     }
 
-    internal static class MenuUi
+    // Papan ketik di layar (cadangan kalau keyboard HP tidak muncul)
+    internal class KeyPad : UIElement
     {
-        public static FancyButton Btn(string text, Action click, float scale = 0.7f) => new FancyButton(text, click, scale);
-
-        public static void Place(UIElement parent, UIElement el, float leftPct, float topPx, float widthPct, float heightPx) {
-            el.Left.Set(0f, leftPct);
-            el.Top.Set(topPx, 0f);
-            el.Width.Set(0f, widthPct);
-            el.Height.Set(heightPx, 0f);
-            parent.Append(el);
-        }
-
-        public static void Mark(List<FancyButton> list, int index) {
-            for (int i = 0; i < list.Count; i++)
-                list[i].Selected = i == index;
-        }
-
-        public static UIElement NewTab() {
-            var c = new UIElement();
-            c.Width.Set(0f, 1f);
-            c.Height.Set(-84f, 1f);
-            c.Top.Set(84f, 0f);
-            return c;
-        }
-
-        public static void Say(string text) => Main.NewText(text, new Color(255, 130, 140));
-    }
-
-    // Kotak item di daftar item giver (border sesuai rarity)
-    internal class ItemCell : UIElement
-    {
-        public readonly int ItemType;
-
-        public ItemCell(int type, Action<int> onPick) {
-            ItemType = type;
-            Width.Set(46f, 0f);
-            Height.Set(46f, 0f);
-            OnLeftClick += (evt, el) => {
-                SoundEngine.PlaySound(SoundID.Grab);
-                onPick(type);
-            };
+        public KeyPad(SearchField target, Action done) {
+            string[] rows = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
+            for (int i = 0; i < rows.Length; i++) {
+                string row = rows[i];
+                float off = (10 - row.Length) / 20f;
+                for (int k = 0; k < row.Length; k++) {
+                    char ch = row[k];
+                    var b = new IconButton(() => target.SetText(target.Text + ch), null, ch.ToString());
+                    b.TextScale = 0.8f;
+                    Ui.At(this, b, 0f, off + k * 0.1f, 8f + i * 38f, 0f, 0.098f, 34f);
+                }
+            }
+            float top = 8f + 4 * 38f;
+            Ui.At(this, new IconButton(() => target.SetText(target.Text + " "), null, "Space"), 0f, 0.02f, top, 0f, 0.38f, 34f);
+            Ui.At(this, new IconButton(() => { if (target.Text.Length > 0) target.SetText(target.Text.Substring(0, target.Text.Length - 1)); }, null, "Del"), 0f, 0.41f, top, 0f, 0.18f, 34f);
+            Ui.At(this, new IconButton(() => target.SetText(""), null, "Clear"), 0f, 0.6f, top, 0f, 0.18f, 34f);
+            var ok = new IconButton(done, null, "Done") { Style = 1, Selected = true };
+            Ui.At(this, ok, 0f, 0.79f, top, 0f, 0.19f, 34f);
         }
 
         protected override void DrawSelf(SpriteBatch sb) {
-            CalculatedStyle dims = GetDimensions();
-            Rectangle rect = dims.ToRectangle();
-            Texture2D px = TextureAssets.MagicPixel.Value;
-            Item sample = ContentSamples.ItemsByType[ItemType];
-            Color rarity = ItemRarity.GetColor(sample.rare);
-            bool hover = IsMouseHovering;
-
-            sb.Draw(px, rect, new Color(26, 6, 12) * 0.92f);
-            sb.Draw(px, new Rectangle(rect.X, rect.Y, rect.Width, rect.Height / 2), new Color(58, 12, 24) * (hover ? 0.9f : 0.5f));
-            Color bc = rarity * (hover ? 1f : 0.6f);
-            sb.Draw(px, new Rectangle(rect.X, rect.Y, rect.Width, 1), bc);
-            sb.Draw(px, new Rectangle(rect.X, rect.Bottom - 1, rect.Width, 1), bc);
-            sb.Draw(px, new Rectangle(rect.X, rect.Y, 1, rect.Height), bc);
-            sb.Draw(px, new Rectangle(rect.Right - 1, rect.Y, 1, rect.Height), bc);
-            if (hover) {
-                sb.Draw(px, rect, new Color(255, 70, 90) * 0.18f);
-                string mod = sample.ModItem?.Mod.Name;
-                Main.hoverItemName = Lang.GetItemNameValue(ItemType) + (mod != null ? "  [" + mod + "]" : "");
-            }
-
-            Main.instance.LoadItem(ItemType);
-            Texture2D tex = TextureAssets.Item[ItemType].Value;
-            DrawAnimation anim = Main.itemAnimations[ItemType];
-            Rectangle frame = anim != null ? anim.GetFrame(tex) : tex.Frame();
-            float scale = Math.Min(1f, 36f / Math.Max(frame.Width, frame.Height)) * (hover ? 1.1f : 1f);
-            sb.Draw(tex, dims.Center(), frame, Color.White, 0f, frame.Size() / 2f, scale, SpriteEffects.None, 0f);
+            Ui.Box(sb, GetDimensions().ToRectangle(), new Color(46, 60, 130), new Color(10, 12, 36));
         }
     }
 
-    // Tab daftar dengan: kategori, keyboard di layar (search), filter mod, jumlah, halaman
-    internal class BrowserTab
+    internal class CatDef
+    {
+        public Action<SpriteBatch, Rectangle> Icon;
+        public string Name;
+    }
+
+    // Daftar dengan search, kategori ber-ikon, filter mod, jumlah, dan halaman
+    internal class Browser
     {
         public readonly UIElement Root;
+        public int Amount => amounts[amountIdx];
 
+        private readonly string crumb;
+        private readonly CatDef[] cats;
+        private readonly int[] amounts;
+        private readonly string[] amountLabels;
+        private readonly int rowH;
         private readonly Func<List<int>> source;
         private readonly Func<int, string> nameOf;
         private readonly Func<int, string> modOf;
         private readonly Func<int, int, bool> catMatch;
         private readonly Func<int, UIElement> makeCell;
-        private readonly string[] cats;
-        private readonly int[] amounts;
-        private readonly int cols, rowH, pageSize;
+        private readonly string countWord;
 
+        private UIText crumbText, pageText;
         private UIList list;
-        private UIText pageText;
-        private FancyButton searchBox, modBtn, modeBtn;
-        private readonly List<FancyButton> catBtns = new List<FancyButton>();
-        private readonly List<FancyButton> amountBtns = new List<FancyButton>();
+        private SearchField search;
+        private IconButton modBtn;
+        private UIElement keypad;
+        private readonly List<IconButton> catBtns = new List<IconButton>();
+        private readonly List<IconButton> amountBtns = new List<IconButton>();
         private List<string> mods = new List<string> { "All" };
+        private int cat, page, amountIdx, modIdx;
 
-        private int cat, page, amount, modIdx;
-        private string query = "";
-        private bool contains;
-
-        public int Amount => amount;
-
-        public BrowserTab(string[] cats, int[] amounts, int cols, int rowH, int pageSize,
-            Func<List<int>> source, Func<int, string> nameOf, Func<int, string> modOf,
-            Func<int, int, bool> catMatch, Func<int, UIElement> makeCell) {
+        public Browser(string crumb, CatDef[] cats, int[] amounts, string[] amountLabels, int rowH, string countWord,
+            Func<List<int>> source, Func<int, string> nameOf, Func<int, string> modOf, Func<int, int, bool> catMatch, Func<int, UIElement> makeCell) {
+            this.crumb = crumb;
             this.cats = cats;
             this.amounts = amounts;
-            this.cols = cols;
+            this.amountLabels = amountLabels;
             this.rowH = rowH;
-            this.pageSize = pageSize;
+            this.countWord = countWord;
             this.source = source;
             this.nameOf = nameOf;
             this.modOf = modOf;
             this.catMatch = catMatch;
             this.makeCell = makeCell;
-            amount = amounts[0];
             Root = Build();
         }
 
         private UIElement Build() {
-            UIElement c = MenuUi.NewTab();
+            var c = new UIElement();
+            c.Width.Set(0f, 1f);
+            c.Height.Set(0f, 1f);
 
-            for (int i = 0; i < cats.Length; i++) {
-                int idx = i;
-                var b = MenuUi.Btn(cats[i], () => { cat = idx; page = 0; MenuUi.Mark(catBtns, idx); Refresh(); }, 0.65f);
-                catBtns.Add(b);
-                MenuUi.Place(c, b, i / (float)cats.Length, 0f, 1f / cats.Length - 0.006f, 30f);
-            }
-            MenuUi.Mark(catBtns, 0);
+            // baris 1: judul, search, tombol papan ketik
+            crumbText = new UIText(crumb, 0.9f);
+            crumbText.Left.Set(2f, 0f);
+            crumbText.Top.Set(10f, 0f);
+            c.Append(crumbText);
 
-            string keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_<";
-            for (int i = 0; i < keys.Length; i++) {
-                char k = keys[i];
-                string label = k == '_' ? "Spc" : k == '<' ? "Del" : k.ToString();
-                var b = MenuUi.Btn(label, () => PressKey(k), 0.62f);
-                MenuUi.Place(c, b, (i % 14) / 14f, 34f + (i / 14) * 30f, 1f / 14f - 0.004f, 28f);
-            }
+            search = new SearchField();
+            search.OnChanged = () => { page = 0; Refresh(); };
+            Ui.At(c, search, 128f, 0f, 0f, -(128f + 66f), 1f, 38f);
 
-            searchBox = MenuUi.Btn("Search: |", () => { }, 0.7f);
-            searchBox.AlignLeft = true;
-            MenuUi.Place(c, searchBox, 0f, 98f, 0.5f, 28f);
-            MenuUi.Place(c, MenuUi.Btn("Clear", () => { query = ""; page = 0; Refresh(); }, 0.65f), 0.52f, 98f, 0.2f, 28f);
-            modeBtn = MenuUi.Btn("Starts with", () => { contains = !contains; page = 0; Refresh(); }, 0.6f);
-            MenuUi.Place(c, modeBtn, 0.74f, 98f, 0.26f, 28f);
+            var kbd = new IconButton(() => ToggleKeypad(c), null, "ABC", "On-screen keyboard", "Show or hide the on-screen keyboard");
+            Ui.At(c, kbd, -62f, 1f, 0f, 62f, 0f, 38f);
 
-            MenuUi.Place(c, MenuUi.Btn("<", () => { modIdx--; page = 0; Refresh(); }, 0.8f), 0f, 130f, 0.1f, 28f);
-            modBtn = MenuUi.Btn("Mod: All", () => { modIdx++; page = 0; Refresh(); }, 0.7f);
-            MenuUi.Place(c, modBtn, 0.11f, 130f, 0.78f, 28f);
-            MenuUi.Place(c, MenuUi.Btn(">", () => { modIdx++; page = 0; Refresh(); }, 0.8f), 0.9f, 130f, 0.1f, 28f);
-
+            // baris 2: jumlah (hijau saat dipilih) + halaman
             for (int i = 0; i < amounts.Length; i++) {
                 int idx = i;
-                var b = MenuUi.Btn("x" + amounts[i], () => { amount = amounts[idx]; MenuUi.Mark(amountBtns, idx); }, 0.65f);
+                var b = new IconButton(() => { amountIdx = idx; MarkAmount(); }, null, amountLabels[i], "Amount", "How many to give or spawn per tap") { Style = 1 };
                 amountBtns.Add(b);
-                MenuUi.Place(c, b, i * 0.125f, 162f, 0.12f, 28f);
+                Ui.At(c, b, 0f, 0.0f + i * 0.14f, 44f, 0f, 0.13f, 32f);
             }
-            MenuUi.Mark(amountBtns, 0);
-            MenuUi.Place(c, MenuUi.Btn("<", () => { page--; Refresh(); }, 0.8f), 0.56f, 162f, 0.12f, 28f);
-            pageText = new UIText("1/1", 0.8f);
-            pageText.Left.Set(0f, 0.71f);
-            pageText.Top.Set(168f, 0f);
+            MarkAmount();
+            Ui.At(c, new IconButton(() => { page--; Refresh(); }, null, "<", "Previous page"), -150f, 1f, 44f, 34f, 0f, 32f);
+            pageText = new UIText("1/1", 0.85f);
+            pageText.Left.Set(-110f, 1f);
+            pageText.Top.Set(52f, 0f);
             c.Append(pageText);
-            MenuUi.Place(c, MenuUi.Btn(">", () => { page++; Refresh(); }, 0.8f), 0.86f, 162f, 0.12f, 28f);
+            Ui.At(c, new IconButton(() => { page++; Refresh(); }, null, ">", "Next page"), -38f, 1f, 44f, 34f, 0f, 32f);
 
+            // baris 3: kategori ber-ikon
+            for (int i = 0; i < cats.Length; i++) {
+                int idx = i;
+                var b = new IconButton(() => { cat = idx; page = 0; MarkCat(); Refresh(); }, cats[i].Icon, null, cats[i].Name, "Filter: " + cats[i].Name);
+                catBtns.Add(b);
+                Ui.At(c, b, i * 50f, 0f, 82f, 46f, 0f, 38f);
+            }
+            MarkCat();
+
+            // baris 4: pilih mod
+            Ui.At(c, new IconButton(() => { modIdx--; page = 0; Refresh(); }, null, "<", "Previous mod"), 0f, 0f, 124f, 38f, 0f, 30f);
+            modBtn = new IconButton(() => { modIdx++; page = 0; Refresh(); }, null, "Mod: All", "Mod filter", "Tap to cycle through installed mods");
+            Ui.At(c, modBtn, 42f, 0f, 124f, -84f, 1f, 30f);
+            Ui.At(c, new IconButton(() => { modIdx++; page = 0; Refresh(); }, null, ">", "Next mod"), -38f, 1f, 124f, 38f, 0f, 30f);
+
+            // daftar
             list = new UIList();
             list.ListPadding = 4f;
             list.ManualSortMethod = items => { };
             list.Left.Set(0f, 0f);
-            list.Top.Set(196f, 0f);
+            list.Top.Set(160f, 0f);
             list.Width.Set(-28f, 1f);
-            list.Height.Set(-196f, 1f);
+            list.Height.Set(-160f, 1f);
             var sb = new UIScrollbar();
             sb.Left.Set(-22f, 1f);
-            sb.Top.Set(200f, 0f);
-            sb.Height.Set(-206f, 1f);
+            sb.Top.Set(164f, 0f);
+            sb.Height.Set(-170f, 1f);
             sb.SetView(100f, 1000f);
             list.SetScrollbar(sb);
             c.Append(list);
@@ -371,28 +409,35 @@ namespace ImpalerMod.Menu
             return c;
         }
 
-        private void PressKey(char k) {
-            if (k == '<') {
-                if (query.Length > 0)
-                    query = query.Substring(0, query.Length - 1);
+        private void ToggleKeypad(UIElement c) {
+            if (keypad != null) {
+                c.RemoveChild(keypad);
+                keypad = null;
+                return;
             }
-            else if (k == '_') {
-                query += " ";
-            }
-            else {
-                query += k;
-            }
-            page = 0;
-            Refresh();
+            search.Focused = false;
+            keypad = new KeyPad(search, () => { c.RemoveChild(keypad); keypad = null; });
+            Ui.At(c, keypad, 0f, 0f, 82f, 0f, 1f, 8f + 5 * 38f);
+            c.Recalculate();
         }
 
-        private bool NameMatches(int id) {
-            if (query.Length == 0)
+        private void MarkCat() {
+            for (int i = 0; i < catBtns.Count; i++) catBtns[i].Selected = i == cat;
+        }
+
+        private void MarkAmount() {
+            for (int i = 0; i < amountBtns.Count; i++) amountBtns[i].Selected = i == amountIdx;
+        }
+
+        private bool NameMatches(int id, out bool starts) {
+            starts = false;
+            string q = search.Text.Trim();
+            if (q.Length == 0)
                 return true;
             string n = nameOf(id);
-            return contains
-                ? n.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
-                : n.StartsWith(query, StringComparison.OrdinalIgnoreCase);
+            if (n.StartsWith(q, StringComparison.OrdinalIgnoreCase)) { starts = true; return true; }
+            if (n.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return q.All(char.IsDigit) && id.ToString().StartsWith(q);
         }
 
         public void Refresh() {
@@ -403,8 +448,20 @@ namespace ImpalerMod.Menu
             modIdx = ((modIdx % mods.Count) + mods.Count) % mods.Count;
             string mod = modIdx == 0 ? null : mods[modIdx];
 
-            List<int> res = all.Where(id => (mod == null || modOf(id) == mod) && catMatch(cat, id) && NameMatches(id)).ToList();
+            var starts = new List<int>();
+            var rest = new List<int>();
+            foreach (int id in all) {
+                if (mod != null && modOf(id) != mod) continue;
+                if (!catMatch(cat, id)) continue;
+                if (!NameMatches(id, out bool st)) continue;
+                (st ? starts : rest).Add(id);
+            }
+            List<int> res = starts.Concat(rest).ToList();
 
+            // jumlah kolom menyesuaikan lebar layar
+            float width = Main.screenWidth / Math.Max(0.5f, Main.UIScale) * 0.96f - 200f;
+            int cols = Math.Clamp((int)(width / 70f), 5, 14);
+            int pageSize = cols * 8;
             int pages = Math.Max(1, (res.Count + pageSize - 1) / pageSize);
             page = Math.Clamp(page, 0, pages - 1);
 
@@ -426,10 +483,10 @@ namespace ImpalerMod.Menu
                 n++;
             }
 
+            crumbText.SetText(crumb + " > " + cats[cat].Name);
             pageText.SetText((page + 1) + "/" + pages);
-            searchBox.SetText("Search: " + query + "|   (" + res.Count + ")");
-            modBtn.SetText("Mod: " + (mod ?? "All"));
-            modeBtn.SetText(contains ? "Contains" : "Starts with");
+            modBtn.Label = "Mod: " + (mod ?? "All");
+            MenuInfo.Count = res.Count + " " + countWord;
         }
     }
 
@@ -442,76 +499,187 @@ namespace ImpalerMod.Menu
         public int Max;
     }
 
+    // Panel utama bergaya biru Terraria dengan sidebar kiri/kanan
+    internal class MainPanel : UIElement
+    {
+        public override void Update(GameTime gameTime) {
+            base.Update(gameTime);
+            if (ContainsPoint(Main.MouseScreen))
+                Main.LocalPlayer.mouseInterface = true;
+        }
+
+        protected override void DrawSelf(SpriteBatch sb) {
+            Rectangle r = GetDimensions().ToRectangle();
+            Texture2D px = TextureAssets.MagicPixel.Value;
+            Ui.Box(sb, r, Ui.PanelFill, Ui.PanelBorder);
+            // garis pemisah sidebar
+            sb.Draw(px, new Rectangle(r.X + 78, r.Y + 8, 2, r.Height - 16), Ui.PanelBorder * 0.9f);
+            sb.Draw(px, new Rectangle(r.Right - 80, r.Y + 8, 2, r.Height - 16), Ui.PanelBorder * 0.9f);
+        }
+    }
+
+    // Bar info di bawah: nama + deskripsi item yang disentuh, dan jumlah hasil
+    internal class InfoBar : UIElement
+    {
+        protected override void DrawSelf(SpriteBatch sb) {
+            Rectangle r = GetDimensions().ToRectangle();
+            Ui.Box(sb, r, new Color(34, 44, 106), new Color(10, 12, 36));
+            string title = MenuInfo.Title;
+            string desc = MenuInfo.Desc;
+            if (!string.IsNullOrEmpty(title)) {
+                Vector2 ts = Utils.DrawBorderString(sb, title, new Vector2(r.X + 12, r.Center.Y + 1), Color.White, 0.95f, 0f, 0.5f);
+                if (!string.IsNullOrEmpty(desc)) {
+                    float x = r.X + 24 + ts.X;
+                    float s = 0.75f;
+                    Vector2 ds = FontAssets.MouseText.Value.MeasureString(desc);
+                    float room = r.Right - 150 - x;
+                    if (ds.X * s > room && room > 40) s = room / ds.X;
+                    Utils.DrawBorderString(sb, desc, new Vector2(x, r.Center.Y + 1), new Color(200, 214, 255), s, 0f, 0.5f);
+                }
+            }
+            if (!string.IsNullOrEmpty(MenuInfo.Count))
+                Utils.DrawBorderString(sb, MenuInfo.Count, new Vector2(r.Right - 12, r.Center.Y + 1), new Color(220, 228, 255), 0.85f, 1f, 0.5f);
+            MenuInfo.ClearHover();
+        }
+    }
+
     internal class ImpalerMenuState : UIState
     {
         private static readonly int[] BossIds = { 50, 4, 13, 266, 222, 35, 668, 113, 657, 125, 134, 127, 262, 245, 370, 636, 439, 398 };
-        private static List<int> allItems;
-        private static List<int> allNpcs;
+        private static List<int> allItems, allNpcs, allBuffs;
 
-        private FancyPanel root;
+        private MainPanel root;
+        private UIElement center;
         private readonly UIElement[] tabs = new UIElement[4];
-        private readonly List<FancyButton> tabButtons = new List<FancyButton>();
+        private readonly List<IconButton> sideBtns = new List<IconButton>();
         private int currentTab = -1;
 
-        private BrowserTab itemsTab, mobsTab;
+        private Browser itemsB, npcsB, buffsB;
+        private UIElement playerRoot;
+        private readonly UIElement[] playerSubs = new UIElement[4];
+        private readonly List<IconButton> subBtns = new List<IconButton>();
+        private int currentSub = -1;
         private int statMult = 1;
         private readonly List<Action> refreshers = new List<Action>();
+        private int clearArm;
 
         private static ImpalerPlayer MP() => Main.LocalPlayer.GetModPlayer<ImpalerPlayer>();
+        private static ImpalerMenuState Instance() => ModContent.GetInstance<ImpalerMenuSystem>().state;
 
         internal static void ResetCaches() {
             allItems = null;
             allNpcs = null;
+            allBuffs = null;
         }
 
+        // ================= struktur =================
         public override void OnInitialize() {
-            root = new FancyPanel();
-            root.Width.Set(0f, 0.94f);
-            root.Height.Set(0f, 0.84f);
+            root = new MainPanel();
+            root.Width.Set(0f, 0.96f);
+            root.Height.Set(0f, 0.9f);
             root.HAlign = 0.5f;
             root.VAlign = 0.5f;
-            root.SetPadding(14f);
+            root.SetPadding(8f);
             Append(root);
 
-            string[] names = { "Items", "Mobs/Boss", "Player", "World" };
-            for (int i = 0; i < 4; i++) {
+            // sidebar kiri: Player, Items, NPCs, Buffs
+            var sideDefs = new (string name, string desc, Action<SpriteBatch, Rectangle> icon)[] {
+                ("Player", "Cheats, stats, world and events", Icons.Item(ItemID.LifeCrystal)),
+                ("Items", "Item giver", Icons.Item(ItemID.LesserHealingPotion)),
+                ("NPCs", "Spawn monsters and bosses", Icons.Npc(NPCID.BlueSlime)),
+                ("Buffs", "Give buffs, pets and mounts", Icons.Buff(BuffID.Regeneration)),
+            };
+            for (int i = 0; i < sideDefs.Length; i++) {
                 int idx = i;
-                var b = MenuUi.Btn(names[i], () => ShowTab(idx), 0.75f);
-                tabButtons.Add(b);
-                MenuUi.Place(root, b, i * 0.21f, 46f, 0.2f, 32f);
+                var b = new IconButton(() => ShowTab(idx), sideDefs[i].icon, null, sideDefs[i].name, sideDefs[i].desc);
+                sideBtns.Add(b);
+                Ui.At(root, b, 0f, 0f, 4f + i * 62f, 62f, 0f, 56f);
             }
-            MenuUi.Place(root, MenuUi.Btn("Close", () => ModContent.GetInstance<ImpalerMenuSystem>().Toggle(), 0.7f), 0.86f, 46f, 0.14f, 32f);
 
-            itemsTab = new BrowserTab(
-                new[] { "All", "Weapon", "Armor", "Acc.", "Tool", "Ammo" },
-                new[] { 1, 10, 100, 999 }, 8, 50, 80,
-                GetAllItems, id => ContentSamples.ItemsByType[id].Name, ItemMod, ItemCat,
-                id => new ItemCell(id, GiveItem));
-            mobsTab = new BrowserTab(
-                new[] { "Boss", "Hostile", "Town", "All" },
-                new[] { 1, 5, 10, 25 }, 3, 34, 60,
-                GetAllNpcs, id => Lang.GetNPCNameValue(id), NpcMod, NpcCat,
-                id => {
-                    int type = id;
-                    return MenuUi.Btn(Lang.GetNPCNameValue(id), () => SpawnMob(type), 0.6f);
-                });
+            // sidebar kanan: tutup + aksi cepat
+            var close = new IconButton(() => ModContent.GetInstance<ImpalerMenuSystem>().Toggle(), null, "X", "Close", "Close the Impaler Menu") { TextScale = 1.4f, Rim = new Color(90, 14, 20) };
+            Ui.At(root, close, -62f, 1f, 4f, 62f, 0f, 56f);
+            var quick = new (string name, string desc, Action<SpriteBatch, Rectangle> icon, Action act)[] {
+                ("Day / Night", "Toggle between day and night", Icons.Item(ItemID.GoldWatch), ToggleTime),
+                ("Rain", "Toggle rain", Icons.Item(ItemID.RainCloud), ToggleRain),
+                ("Full heal", "Restore health and mana, clear debuffs", Icons.Item(ItemID.HealingPotion), FullHeal),
+                ("Kill all", "Kill every hostile enemy", Icons.Item(ItemID.Skull), KillAll),
+                ("Clear drops", "Remove all dropped items", Icons.Item(ItemID.TrashCan), ClearItems),
+            };
+            for (int i = 0; i < quick.Length; i++) {
+                var b = new IconButton(quick[i].act, quick[i].icon, null, quick[i].name, quick[i].desc);
+                Ui.At(root, b, -62f, 1f, 70f + i * 62f, 62f, 0f, 56f);
+            }
 
-            tabs[0] = itemsTab.Root;
-            tabs[1] = mobsTab.Root;
-            tabs[2] = BuildPlayerTab();
-            tabs[3] = BuildWorldTab();
-            ShowTab(0);
+            // area tengah
+            center = new UIElement();
+            center.Left.Set(88f, 0f);
+            center.Top.Set(0f, 0f);
+            center.Width.Set(-176f, 1f);
+            center.Height.Set(-50f, 1f);
+            root.Append(center);
+
+            var info = new InfoBar();
+            info.Left.Set(88f, 0f);
+            info.Top.Set(-44f, 1f);
+            info.Width.Set(-176f, 1f);
+            info.Height.Set(44f, 0f);
+            root.Append(info);
+
+            // isi tab
+            itemsB = new Browser("Items",
+                new[] {
+                    new CatDef { Icon = Icons.Item(ItemID.DirtBlock), Name = "All items" },
+                    new CatDef { Icon = Icons.Item(ItemID.CopperShortsword), Name = "Weapons" },
+                    new CatDef { Icon = Icons.Item(ItemID.IronChainmail), Name = "Armor" },
+                    new CatDef { Icon = Icons.Item(ItemID.HermesBoots), Name = "Accessories" },
+                    new CatDef { Icon = Icons.Item(ItemID.CopperPickaxe), Name = "Tools" },
+                    new CatDef { Icon = Icons.Item(ItemID.WoodenArrow), Name = "Ammo" },
+                    new CatDef { Icon = Icons.Item(ItemID.LesserHealingPotion), Name = "Potions" },
+                    new CatDef { Icon = Icons.Item(ItemID.Wood), Name = "Blocks" },
+                },
+                new[] { 1, 10, 99, 9999 }, new[] { "x1", "x10", "x99", "x9999" }, 62, "items",
+                GetAllItems, id => ContentSamples.ItemsByType[id].Name, ItemMod, ItemCat, MakeItemCell);
+            npcsB = new Browser("NPCs",
+                new[] {
+                    new CatDef { Icon = Icons.Npc(NPCID.BlueSlime), Name = "All" },
+                    new CatDef { Icon = Icons.Npc(NPCID.EyeofCthulhu), Name = "Bosses" },
+                    new CatDef { Icon = Icons.Npc(NPCID.Zombie), Name = "Monsters" },
+                    new CatDef { Icon = Icons.Npc(NPCID.Guide), Name = "Town NPCs" },
+                    new CatDef { Icon = Icons.Npc(NPCID.Bunny), Name = "Critters" },
+                    new CatDef { Icon = Icons.Npc(NPCID.TargetDummy), Name = "Other" },
+                },
+                new[] { 1, 5, 10, 50 }, new[] { "x1", "x5", "x10", "x50" }, 62, "NPCs",
+                GetAllNpcs, id => Lang.GetNPCNameValue(id), NpcMod, NpcCat, MakeNpcCell);
+            buffsB = new Browser("Buffs",
+                new[] {
+                    new CatDef { Icon = Icons.Buff(BuffID.Regeneration), Name = "All" },
+                    new CatDef { Icon = Icons.Buff(BuffID.Ironskin), Name = "Buffs" },
+                    new CatDef { Icon = Icons.Buff(BuffID.OnFire), Name = "Debuffs" },
+                    new CatDef { Icon = Icons.Buff(BuffID.Shine), Name = "Pets and lights" },
+                },
+                new[] { 1, 5, 15, 60 }, new[] { "1 min", "5 min", "15 min", "60 min" }, 62, "buffs",
+                GetAllBuffs, id => Lang.GetBuffName(id), BuffMod, BuffCat, MakeBuffCell);
+
+            tabs[0] = BuildPlayerTab();
+            tabs[1] = itemsB.Root;
+            tabs[2] = npcsB.Root;
+            tabs[3] = buffsB.Root;
+            ShowTab(1);
         }
 
         private void ShowTab(int i) {
             if (currentTab >= 0)
-                root.RemoveChild(tabs[currentTab]);
+                center.RemoveChild(tabs[currentTab]);
             currentTab = i;
-            root.Append(tabs[i]);
-            MenuUi.Mark(tabButtons, i);
-            if (i == 0) itemsTab.Refresh();
-            else if (i == 1) mobsTab.Refresh();
-            else if (i == 2) RefreshStats();
+            center.Append(tabs[i]);
+            for (int k = 0; k < sideBtns.Count; k++)
+                sideBtns[k].Selected = k == i;
+            MenuInfo.Count = "";
+            if (i == 0) { ShowSub(currentSub < 0 ? 0 : currentSub); RefreshStats(); }
+            else if (i == 1) itemsB.Refresh();
+            else if (i == 2) npcsB.Refresh();
+            else if (i == 3) buffsB.Refresh();
             Recalculate();
         }
 
@@ -528,7 +696,7 @@ namespace ImpalerMod.Menu
                     continue;
                 list.Add(t);
             }
-            allItems = list.OrderBy(t => ContentSamples.ItemsByType[t].Name, StringComparer.OrdinalIgnoreCase).ToList();
+            allItems = list;
             return allItems;
         }
 
@@ -542,19 +710,41 @@ namespace ImpalerMod.Menu
                 case 3: return it.accessory;
                 case 4: return it.pick > 0 || it.axe > 0 || it.hammer > 0 || it.fishingPole > 0;
                 case 5: return it.ammo > 0;
+                case 6: return it.consumable && (it.buffType > 0 || it.healLife > 0 || it.healMana > 0);
+                case 7: return it.createTile >= 0;
                 default: return true;
             }
         }
 
+        private static string ItemDesc(int id) {
+            Item it = ContentSamples.ItemsByType[id];
+            var parts = new List<string>();
+            string mod = it.ModItem?.Mod.Name;
+            if (mod != null) parts.Add("[" + mod + "]");
+            if (it.damage > 0) parts.Add("Damage " + it.damage);
+            if (it.defense > 0) parts.Add("Defense " + it.defense);
+            if (it.pick > 0) parts.Add("Pickaxe " + it.pick + "%");
+            if (it.accessory) parts.Add("Accessory");
+            parts.Add("ID " + id);
+            return string.Join("   ", parts);
+        }
+
+        private UIElement MakeItemCell(int id) {
+            Item it = ContentSamples.ItemsByType[id];
+            var b = new IconButton(() => GiveItem(id), Icons.Item(id), null, Lang.GetItemNameValue(id), null) {
+                DescFunc = () => ItemDesc(id),
+                Rim = ItemRarity.GetColor(it.rare) * 0.7f,
+            };
+            return b;
+        }
+
         private static void GiveItem(int type) {
             Player p = Main.LocalPlayer;
-            int amount = Instance()?.itemsTab?.Amount ?? 1;
+            int amount = Instance()?.itemsB?.Amount ?? 1;
             p.QuickSpawnItem(p.GetSource_GiftOrReward(), type, amount);
         }
 
-        private static ImpalerMenuState Instance() => ModContent.GetInstance<ImpalerMenuSystem>().state;
-
-        // ================= data mob =================
+        // ================= data NPC =================
         private static List<int> GetAllNpcs() {
             if (allNpcs != null)
                 return allNpcs;
@@ -568,7 +758,7 @@ namespace ImpalerMod.Menu
                     continue;
                 list.Add(t);
             }
-            allNpcs = list.OrderBy(t => Lang.GetNPCNameValue(t), StringComparer.OrdinalIgnoreCase).ToList();
+            allNpcs = list;
             return allNpcs;
         }
 
@@ -578,30 +768,40 @@ namespace ImpalerMod.Menu
 
         private static bool NpcCat(int cat, int id) {
             NPC n = ContentSamples.NpcsByNetId[id];
+            bool critter = NPCID.Sets.CountsAsCritter[id];
             switch (cat) {
-                case 0: return IsBoss(id);
-                case 1: return !n.friendly && !n.townNPC && !IsBoss(id);
-                case 2: return n.townNPC;
+                case 1: return IsBoss(id);
+                case 2: return !n.friendly && !n.townNPC && !IsBoss(id) && !critter;
+                case 3: return n.townNPC;
+                case 4: return critter;
+                case 5: return !IsBoss(id) && !critter && !n.townNPC && n.friendly;
                 default: return true;
             }
+        }
+
+        private UIElement MakeNpcCell(int id) {
+            NPC n = ContentSamples.NpcsByNetId[id];
+            string mod = n.ModNPC?.Mod.Name;
+            string desc = (mod != null ? "[" + mod + "]   " : "") + "Life " + n.lifeMax + "   Damage " + n.damage + "   Defense " + n.defense + "   ID " + id;
+            return new IconButton(() => SpawnMob(id), Icons.Npc(id), null, Lang.GetNPCNameValue(id), desc);
         }
 
         private static void SpawnMob(int type) {
             Player p = Main.LocalPlayer;
             if (type == 113) { // Wall of Flesh
                 if (p.Center.Y / 16f < Main.UnderworldLayer) {
-                    MenuUi.Say("Wall of Flesh can only be summoned in the Underworld.");
+                    Ui.Say("Wall of Flesh can only be summoned in the Underworld.");
                     return;
                 }
                 if (Main.netMode == NetmodeID.SinglePlayer)
                     NPC.SpawnWOF(p.Center);
                 else
-                    MenuUi.Say("Wall of Flesh: singleplayer only.");
+                    Ui.Say("Wall of Flesh: singleplayer only.");
                 return;
             }
 
             bool boss = IsBoss(type);
-            int count = boss ? 1 : (Instance()?.mobsTab?.Amount ?? 1);
+            int count = boss ? 1 : (Instance()?.npcsB?.Amount ?? 1);
             for (int i = 0; i < count; i++) {
                 if (Main.netMode == NetmodeID.MultiplayerClient) {
                     NetMessage.SendData(MessageID.SpawnBossUseLicenseStartEvent, -1, -1, null, p.whoAmI, type);
@@ -617,25 +817,153 @@ namespace ImpalerMod.Menu
                 NPC.SpawnOnPlayer(p.whoAmI, 126);
         }
 
-        // ================= TAB PLAYER =================
-        private UIElement BuildPlayerTab() {
-            UIElement c = MenuUi.NewTab();
+        // ================= data buff =================
+        private static List<int> GetAllBuffs() {
+            if (allBuffs != null)
+                return allBuffs;
+            var list = new List<int>();
+            for (int t = 1; t < BuffLoader.BuffCount; t++) {
+                string n = Lang.GetBuffName(t);
+                if (string.IsNullOrWhiteSpace(n) || n.StartsWith("Unloaded"))
+                    continue;
+                list.Add(t);
+            }
+            allBuffs = list;
+            return allBuffs;
+        }
 
-            var stepBtns = new List<FancyButton>();
+        private static string BuffMod(int id) => BuffLoader.GetBuff(id)?.Mod.Name ?? "Vanilla";
+
+        private static bool BuffCat(int cat, int id) {
+            bool pet = Main.vanityPet[id] || Main.lightPet[id];
+            switch (cat) {
+                case 1: return !Main.debuff[id] && !pet;
+                case 2: return Main.debuff[id];
+                case 3: return pet;
+                default: return true;
+            }
+        }
+
+        private UIElement MakeBuffCell(int id) {
+            string desc = Lang.GetBuffDescription(id);
+            return new IconButton(() => GiveBuff(id), Icons.Buff(id), null, Lang.GetBuffName(id), desc);
+        }
+
+        private static void GiveBuff(int id) {
+            int minutes = Instance()?.buffsB?.Amount ?? 5;
+            Main.LocalPlayer.AddBuff(id, minutes * 3600);
+        }
+
+        // ================= tab Player =================
+        private UIElement BuildPlayerTab() {
+            playerRoot = new UIElement();
+            playerRoot.Width.Set(0f, 1f);
+            playerRoot.Height.Set(0f, 1f);
+
+            var subDefs = new (string name, Action<SpriteBatch, Rectangle> icon)[] {
+                ("Player", Icons.Item(ItemID.LifeCrystal)),
+                ("Stats", Icons.Item(ItemID.ManaCrystal)),
+                ("World", Icons.Item(ItemID.GoldWatch)),
+                ("Events", Icons.Item(ItemID.BloodMoonStarter)),
+            };
+            for (int i = 0; i < subDefs.Length; i++) {
+                int idx = i;
+                var b = new IconButton(() => ShowSub(idx), subDefs[i].icon, subDefs[i].name, subDefs[i].name, null) { Horizontal = true };
+                subBtns.Add(b);
+                Ui.At(playerRoot, b, 0f, i * 0.2f, 0f, 0f, 0.19f, 42f);
+            }
+
+            playerSubs[0] = BuildCheats();
+            playerSubs[1] = BuildStats();
+            playerSubs[2] = BuildWorld();
+            playerSubs[3] = BuildEvents();
+            return playerRoot;
+        }
+
+        private void ShowSub(int i) {
+            if (currentSub >= 0)
+                playerRoot.RemoveChild(playerSubs[currentSub]);
+            currentSub = i;
+            playerRoot.Append(playerSubs[i]);
+            for (int k = 0; k < subBtns.Count; k++)
+                subBtns[k].Selected = k == i;
+            Recalculate();
+        }
+
+        private static UIElement NewSub() {
+            var c = new UIElement();
+            c.Top.Set(50f, 0f);
+            c.Width.Set(0f, 1f);
+            c.Height.Set(-50f, 1f);
+            return c;
+        }
+
+        private void Grid(UIElement parent, int index, int cols, float itemH, IconButton b) {
+            Ui.At(parent, b, 0f, (index % cols) / (float)cols, (index / cols) * (itemH + 6f), -4f, 1f / cols, itemH);
+        }
+
+        private IconButton Toggle(string name, int icon, string desc, Func<bool> get, Action set) {
+            return new IconButton(set, Icons.Item(icon), name, name, desc) { IsOn = get, Style = 2 };
+        }
+
+        private UIElement BuildCheats() {
+            UIElement c = NewSub();
+            var items = new List<IconButton> {
+                Toggle("Invincible", ItemID.LifeCrystal, "Nothing can hurt you", () => MP().godMode, () => MP().godMode = !MP().godMode),
+                Toggle("Quick respawn", ItemID.Heart, "Respawn almost instantly after dying", () => MP().quickRespawn, () => MP().quickRespawn = !MP().quickRespawn),
+                Toggle("Extra damage", ItemID.WarriorEmblem, "+100% damage with everything", () => MP().extraDamage, () => MP().extraDamage = !MP().extraDamage),
+                Toggle("Super speed", ItemID.HermesBoots, "Run much faster", () => MP().superSpeed, () => MP().superSpeed = !MP().superSpeed),
+                Toggle("Super jump", ItemID.CloudinaBottle, "Jump much higher", () => MP().superJump, () => MP().superJump = !MP().superJump),
+                Toggle("No fall damage", ItemID.LuckyHorseshoe, "Fall from any height unharmed", () => MP().noFall, () => MP().noFall = !MP().noFall),
+                Toggle("Fly", ItemID.AngelWings, "Fly freely: hold Jump to rise, Down to descend", () => MP().flyCheat, () => MP().flyCheat = !MP().flyCheat),
+                Toggle("Infinite mana", ItemID.ManaCrystal, "Mana never runs out", () => MP().infMana, () => MP().infMana = !MP().infMana),
+                Toggle("Infinite ammo", ItemID.EndlessQuiver, "Ammo is never consumed", () => MP().infAmmo, () => MP().infAmmo = !MP().infAmmo),
+                Toggle("Infinite minions", ItemID.SlimeStaff, "99 minion and sentry slots", () => MP().infMinions, () => MP().infMinions = !MP().infMinions),
+                Toggle("Turbo mining", ItemID.MoltenPickaxe, "Mine blocks 8x faster", () => MP().turboMining, () => MP().turboMining = !MP().turboMining),
+                Toggle("Full vision", ItemID.NightOwlPotion, "See in the dark and detect enemies and danger", () => MP().fullVision, () => MP().fullVision = !MP().fullVision),
+                Toggle("X-ray", ItemID.SpelunkerPotion, "Highlights ores and treasure", () => MP().xray, () => MP().xray = !MP().xray),
+            };
+            var tp = new IconButton(() => {
+                MP().teleportDelay = 10;
+                ModContent.GetInstance<ImpalerMenuSystem>().Toggle();
+                Ui.Say("Tap anywhere in the world to teleport there.");
+            }, Icons.Item(ItemID.MagicMirror), "Map teleport", "Map teleport", "Closes the menu; then tap anywhere in the world to teleport") { Style = 2 };
+            items.Add(tp);
+            var clear = new IconButton(() => {
+                if (clearArm > 0) {
+                    for (int i = 0; i < 50; i++) Main.LocalPlayer.inventory[i].TurnToAir();
+                    clearArm = 0;
+                    Ui.Say("Inventory cleared.");
+                }
+                else {
+                    clearArm = 1;
+                    Ui.Say("Tap Clear inventory again to confirm.");
+                }
+            }, Icons.Item(ItemID.TrashCan), "Clear inventory", "Clear inventory", "Deletes everything in your inventory (tap twice)") { Style = 2 };
+            items.Add(clear);
+            for (int i = 0; i < items.Count; i++)
+                Grid(c, i, 4, 70f, items[i]);
+            return c;
+        }
+
+        private UIElement BuildStats() {
+            UIElement c = NewSub();
+
+            var stepBtns = new List<IconButton>();
             int[] mults = { 1, 10, 100 };
             for (int i = 0; i < 3; i++) {
                 int idx = i;
-                var b = MenuUi.Btn("x" + mults[i], () => { statMult = mults[idx]; MenuUi.Mark(stepBtns, idx); }, 0.65f);
+                var b = new IconButton(() => { statMult = mults[idx]; for (int k = 0; k < stepBtns.Count; k++) stepBtns[k].Selected = k == idx; }, null, "x" + mults[i], "Step", "How much each tap changes a value") { Style = 1 };
                 stepBtns.Add(b);
-                MenuUi.Place(c, b, i * 0.15f, 0f, 0.14f, 30f);
+                Ui.At(c, b, 0f, i * 0.15f, 0f, 0f, 0.14f, 30f);
             }
-            MenuUi.Mark(stepBtns, 0);
-            MenuUi.Place(c, MenuUi.Btn("Reset Stats", () => {
+            stepBtns[0].Selected = true;
+            Ui.At(c, new IconButton(() => {
                 ImpalerPlayer mp = MP();
                 mp.lifeBonus = mp.manaBonus = mp.damageBonus = mp.critBonus = 0;
                 mp.reductionBonus = mp.speedBonus = mp.minionBonus = mp.miningBonus = 0;
                 RefreshStats();
-            }, 0.65f), 0.5f, 0f, 0.25f, 30f);
+            }, null, "Reset stats", "Reset stats", "Set every value back to 0"), 0f, 0.5f, 0f, 0f, 0.25f, 30f);
 
             var defs = new List<StatDef> {
                 new StatDef { Name = "Max Life +", Get = p => p.lifeBonus, Set = (p, v) => p.lifeBonus = v, Step = 50, Max = 100000 },
@@ -648,49 +976,24 @@ namespace ImpalerMod.Menu
                 new StatDef { Name = "Mining Speed %", Get = p => p.miningBonus, Set = (p, v) => p.miningBonus = v, Step = 25, Max = 5000 },
             };
 
-            float top = 38f;
+            float top = 40f;
             foreach (StatDef def in defs) {
                 StatDef d = def;
-                var label = new UIText(d.Name, 0.8f);
-                label.Left.Set(0f, 0f);
+                var label = new UIText(d.Name, 0.85f);
+                label.Left.Set(4f, 0f);
                 label.Top.Set(top + 6f, 0f);
                 c.Append(label);
-
-                var val = new UIText("0", 0.8f);
-                val.Left.Set(0f, 0.64f);
+                var val = new UIText("0", 0.85f);
+                val.Left.Set(0f, 0.66f);
                 val.Top.Set(top + 6f, 0f);
                 c.Append(val);
                 refreshers.Add(() => val.SetText(d.Get(MP()).ToString()));
-
-                MenuUi.Place(c, MenuUi.Btn("-", () => { ImpalerPlayer mp = MP(); d.Set(mp, Math.Max(0, d.Get(mp) - d.Step * statMult)); RefreshStats(); }, 0.8f), 0.48f, top, 0.1f, 30f);
-                MenuUi.Place(c, MenuUi.Btn("+", () => { ImpalerPlayer mp = MP(); d.Set(mp, Math.Min(d.Max, d.Get(mp) + d.Step * statMult)); RefreshStats(); }, 0.8f), 0.82f, top, 0.1f, 30f);
+                Ui.At(c, new IconButton(() => { ImpalerPlayer mp = MP(); d.Set(mp, Math.Max(0, d.Get(mp) - d.Step * statMult)); RefreshStats(); }, null, "-"), 0f, 0.5f, top, 0f, 0.1f, 30f);
+                Ui.At(c, new IconButton(() => { ImpalerPlayer mp = MP(); d.Set(mp, Math.Min(d.Max, d.Get(mp) + d.Step * statMult)); RefreshStats(); }, null, "+"), 0f, 0.82f, top, 0f, 0.1f, 30f);
                 top += 34f;
             }
-
-            top += 8f;
-            FancyButton god = null, mana = null, ammo = null;
-            god = MenuUi.Btn("", () => { MP().godMode = !MP().godMode; RefreshStats(); }, 0.65f);
-            mana = MenuUi.Btn("", () => { MP().infMana = !MP().infMana; RefreshStats(); }, 0.65f);
-            ammo = MenuUi.Btn("", () => { MP().infAmmo = !MP().infAmmo; RefreshStats(); }, 0.65f);
-            refreshers.Add(() => {
-                ImpalerPlayer mp = MP();
-                god.SetText("God Mode: " + (mp.godMode ? "ON" : "OFF")); god.Selected = mp.godMode;
-                mana.SetText("Infinite Mana: " + (mp.infMana ? "ON" : "OFF")); mana.Selected = mp.infMana;
-                ammo.SetText("Infinite Ammo: " + (mp.infAmmo ? "ON" : "OFF")); ammo.Selected = mp.infAmmo;
-            });
-            MenuUi.Place(c, god, 0f, top, 0.49f, 30f);
-            MenuUi.Place(c, mana, 0.51f, top, 0.49f, 30f);
-            top += 34f;
-            MenuUi.Place(c, ammo, 0f, top, 0.49f, 30f);
-            MenuUi.Place(c, MenuUi.Btn("Full Heal", () => Main.LocalPlayer.statLife = Main.LocalPlayer.statLifeMax2, 0.65f), 0.51f, top, 0.49f, 30f);
-            top += 34f;
-            MenuUi.Place(c, MenuUi.Btn("Full Mana", () => Main.LocalPlayer.statMana = Main.LocalPlayer.statManaMax2, 0.65f), 0f, top, 0.49f, 30f);
-            MenuUi.Place(c, MenuUi.Btn("Clear Debuffs", () => {
-                Player p = Main.LocalPlayer;
-                for (int i = p.buffType.Length - 1; i >= 0; i--)
-                    if (p.buffType[i] > 0 && Main.debuff[p.buffType[i]])
-                        p.DelBuff(i);
-            }, 0.65f), 0.51f, top, 0.49f, 30f);
+            top += 6f;
+            Ui.At(c, new IconButton(FullHeal, Icons.Item(ItemID.HealingPotion), "Full heal", "Full heal", "Restore health and mana, clear debuffs") { Horizontal = true }, 0f, 0f, top, 0f, 0.32f, 38f);
             return c;
         }
 
@@ -699,33 +1002,73 @@ namespace ImpalerMod.Menu
                 a();
         }
 
-        // ================= TAB WORLD =================
-        private UIElement BuildWorldTab() {
-            UIElement c = MenuUi.NewTab();
-            var actions = new List<(string, Action)> {
-                ("Time: Day", () => SetTime(true, 0)),
-                ("Time: Noon", () => SetTime(true, 27000)),
-                ("Time: Dusk", () => SetTime(false, 0)),
-                ("Time: Midnight", () => SetTime(false, 16200)),
-                ("Start Rain", () => { if (Main.netMode == NetmodeID.SinglePlayer) Main.StartRain(); else MenuUi.Say("Singleplayer only."); }),
-                ("Stop Rain", () => { if (Main.netMode == NetmodeID.SinglePlayer) Main.StopRain(); else MenuUi.Say("Singleplayer only."); }),
-                ("Kill All Enemies", KillAll),
-                ("Clear Dropped Items", ClearItems),
+        private UIElement BuildWorld() {
+            UIElement c = NewSub();
+            var acts = new List<(string name, int icon, string desc, Action act)> {
+                ("Day", ItemID.GoldWatch, "Set the time to dawn", () => SetTime(true, 0)),
+                ("Noon", ItemID.Sundial, "Set the time to noon", () => SetTime(true, 27000)),
+                ("Dusk", ItemID.MoonCharm, "Set the time to dusk", () => SetTime(false, 0)),
+                ("Midnight", ItemID.FallenStar, "Set the time to midnight", () => SetTime(false, 16200)),
+                ("Start rain", ItemID.RainCloud, "Start raining", () => { if (Main.netMode == NetmodeID.SinglePlayer) Main.StartRain(); else Ui.Say("Singleplayer only."); }),
+                ("Stop rain", ItemID.Umbrella, "Stop the rain", () => { if (Main.netMode == NetmodeID.SinglePlayer) Main.StopRain(); else Ui.Say("Singleplayer only."); }),
+                ("Kill all", ItemID.Skull, "Kill every hostile enemy", KillAll),
+                ("Clear drops", ItemID.TrashCan, "Remove all dropped items", ClearItems),
             };
-            for (int i = 0; i < actions.Count; i++) {
-                (string name, Action act) = actions[i];
-                MenuUi.Place(c, MenuUi.Btn(name, act, 0.7f), (i % 2) * 0.51f, (i / 2) * 42f, 0.49f, 36f);
-            }
+            for (int i = 0; i < acts.Count; i++)
+                Grid(c, i, 4, 70f, new IconButton(acts[i].act, Icons.Item(acts[i].icon), acts[i].name, acts[i].name, acts[i].desc) { Style = 2 });
             return c;
+        }
+
+        private UIElement BuildEvents() {
+            UIElement c = NewSub();
+            var acts = new List<(string name, int icon, string desc, Action act)> {
+                ("Blood Moon", ItemID.BloodMoonStarter, "Start a Blood Moon", () => { if (Main.netMode == NetmodeID.SinglePlayer) { Main.dayTime = false; Main.time = 1; Main.bloodMoon = true; } else Ui.Say("Singleplayer only."); }),
+                ("Solar Eclipse", ItemID.SolarTablet, "Start a Solar Eclipse", () => { if (Main.netMode == NetmodeID.SinglePlayer) { Main.dayTime = true; Main.time = 1; Main.eclipse = true; } else Ui.Say("Singleplayer only."); }),
+                ("Goblin Army", ItemID.GoblinBattleStandard, "Start the Goblin Army invasion", () => StartInvasion(1)),
+                ("Frost Legion", ItemID.SnowGlobe, "Start the Frost Legion invasion", () => StartInvasion(2)),
+                ("Pirates", ItemID.PirateMap, "Start the Pirate invasion", () => StartInvasion(3)),
+                ("Stop events", ItemID.Bomb, "Stop the current invasion and moon events", () => { Main.invasionType = 0; Main.bloodMoon = false; Main.eclipse = false; }),
+            };
+            for (int i = 0; i < acts.Count; i++)
+                Grid(c, i, 4, 70f, new IconButton(acts[i].act, Icons.Item(acts[i].icon), acts[i].name, acts[i].name, acts[i].desc) { Style = 2 });
+            return c;
+        }
+
+        // ================= aksi dunia =================
+        private static void StartInvasion(int type) {
+            if (Main.netMode != NetmodeID.SinglePlayer) {
+                Ui.Say("Singleplayer only.");
+                return;
+            }
+            Main.StartInvasion(type);
         }
 
         private static void SetTime(bool day, double time) {
             if (Main.netMode != NetmodeID.SinglePlayer) {
-                MenuUi.Say("Singleplayer only.");
+                Ui.Say("Singleplayer only.");
                 return;
             }
             Main.dayTime = day;
             Main.time = time;
+        }
+
+        private static void ToggleTime() => SetTime(!Main.dayTime, 0);
+
+        private static void ToggleRain() {
+            if (Main.netMode != NetmodeID.SinglePlayer) {
+                Ui.Say("Singleplayer only.");
+                return;
+            }
+            if (Main.raining) Main.StopRain(); else Main.StartRain();
+        }
+
+        private static void FullHeal() {
+            Player p = Main.LocalPlayer;
+            p.statLife = p.statLifeMax2;
+            p.statMana = p.statManaMax2;
+            for (int i = p.buffType.Length - 1; i >= 0; i--)
+                if (p.buffType[i] > 0 && Main.debuff[p.buffType[i]])
+                    p.DelBuff(i);
         }
 
         private static void KillAll() {
