@@ -24,7 +24,12 @@ namespace ImpalerMod.Players
         // Pengaturan dari Impaler Menu (tersimpan bersama karakter)
         public int lifeBonus, manaBonus, damageBonus, critBonus, reductionBonus, speedBonus, minionBonus, miningBonus;
         public bool godMode, infMana, infAmmo;
+        // toggle dari tab Player di Impaler Menu
+        public bool quickRespawn, extraDamage, superSpeed, superJump, noFall, flyCheat, infMinions, turboMining, fullVision, xray;
+        public int teleportDelay;      // >0 = menunggu ketukan untuk teleport
         private bool menuGiven;
+
+        private bool Flying => charmEquipped || flyCheat;
 
         public void StartDash(Vector2 dir) {
             dashDir = dir.SafeNormalize(Vector2.UnitX);
@@ -64,6 +69,16 @@ namespace ImpalerMod.Players
             tag["godMode"] = godMode;
             tag["infMana"] = infMana;
             tag["infAmmo"] = infAmmo;
+            tag["quickRespawn"] = quickRespawn;
+            tag["extraDamage"] = extraDamage;
+            tag["superSpeed"] = superSpeed;
+            tag["superJump"] = superJump;
+            tag["noFall"] = noFall;
+            tag["flyCheat"] = flyCheat;
+            tag["infMinions"] = infMinions;
+            tag["turboMining"] = turboMining;
+            tag["fullVision"] = fullVision;
+            tag["xray"] = xray;
         }
 
         public override void LoadData(TagCompound tag) {
@@ -78,11 +93,26 @@ namespace ImpalerMod.Players
             godMode = tag.GetBool("godMode");
             infMana = tag.GetBool("infMana");
             infAmmo = tag.GetBool("infAmmo");
+            quickRespawn = tag.GetBool("quickRespawn");
+            extraDamage = tag.GetBool("extraDamage");
+            superSpeed = tag.GetBool("superSpeed");
+            superJump = tag.GetBool("superJump");
+            noFall = tag.GetBool("noFall");
+            flyCheat = tag.GetBool("flyCheat");
+            infMinions = tag.GetBool("infMinions");
+            turboMining = tag.GetBool("turboMining");
+            fullVision = tag.GetBool("fullVision");
+            xray = tag.GetBool("xray");
         }
 
         // Kecepatan lari/terbang horizontal disamakan dengan kecepatan naik/turun
         public override void PostUpdateRunSpeeds() {
-            if (!charmEquipped)
+            if (superSpeed) {
+                Player.maxRunSpeed = System.Math.Max(Player.maxRunSpeed, 18f);
+                Player.accRunSpeed = System.Math.Max(Player.accRunSpeed, 18f);
+                Player.runAcceleration = System.Math.Max(Player.runAcceleration, 1.1f);
+            }
+            if (!Flying)
                 return;
             Player.maxRunSpeed = System.Math.Max(Player.maxRunSpeed, FlySpeed);
             Player.accRunSpeed = System.Math.Max(Player.accRunSpeed, FlySpeed);
@@ -102,7 +132,22 @@ namespace ImpalerMod.Players
             if (miningBonus > 0)
                 Player.pickSpeed /= 1f + miningBonus / 100f;
 
-            if (!charmEquipped)
+            // toggle dari Impaler Menu
+            if (extraDamage) Player.GetDamage(DamageClass.Generic) += 1f;
+            if (superSpeed) Player.moveSpeed += 1.5f;
+            if (superJump) Player.jumpSpeedBoost += 6f;
+            if (noFall) Player.noFallDmg = true;
+            if (infMinions) { Player.maxMinions += 99; Player.maxTurrets += 99; }
+            if (turboMining) Player.pickSpeed /= 8f;
+            if (xray) Player.findTreasure = true;
+            if (fullVision) {
+                Player.nightVision = true;
+                Player.detectCreature = true;
+                Player.dangerSense = true;
+                Lighting.AddLight(Player.Center, 1.2f, 1.2f, 1.2f);
+            }
+
+            if (!Flying)
                 return;
 
             if (Player.controlJump) {
@@ -118,6 +163,9 @@ namespace ImpalerMod.Players
             }
             Player.fallStart = (int)(Player.position.Y / 16f);
             Player.noFallDmg = true;
+
+            if (!charmEquipped)
+                return;
 
             // jejak partikel saat melayang/terbang
             if (Main.rand.NextBool(3) && (Player.velocity.Length() > 2f || Player.controlJump)) {
@@ -157,6 +205,20 @@ namespace ImpalerMod.Players
             }
             if (infMana)
                 Player.statMana = Player.statManaMax2;
+            if (quickRespawn && Player.dead && Player.respawnTimer > 20)
+                Player.respawnTimer = 20;
+
+            // Map teleport: setelah menu ditutup, ketukan berikutnya memindahkan pemain
+            if (teleportDelay > 0 && Player.whoAmI == Main.myPlayer) {
+                teleportDelay--;
+                if (teleportDelay == 0) {
+                    teleportDelay = 1; // tetap menunggu
+                }
+                if (Main.mouseLeft && Main.mouseLeftRelease && !Player.mouseInterface && Main.GameUpdateCount > 0) {
+                    Player.Teleport(Main.MouseWorld - new Vector2(Player.width / 2f, Player.height / 2f), 1);
+                    teleportDelay = 0;
+                }
+            }
 
             // suara kepakan sayap saat terbang
             if (charmEquipped && (Player.velocity.Y != 0f || Player.controlJump) && Main.GameUpdateCount % 18 == 0)
