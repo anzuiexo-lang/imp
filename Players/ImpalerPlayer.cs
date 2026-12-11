@@ -25,11 +25,12 @@ namespace ImpalerMod.Players
         public int lifeBonus, manaBonus, damageBonus, critBonus, reductionBonus, speedBonus, minionBonus, miningBonus;
         public bool godMode, infMana, infAmmo;
         // toggle dari tab Player di Impaler Menu
-        public bool quickRespawn, extraDamage, superSpeed, superJump, noFall, flyCheat, infMinions, turboMining, fullVision, xray;
+        public bool quickRespawn, extraDamage, superSpeed, superJump, noFall, infMinions, turboMining, fullVision, xray, infJumps;
+        public int flyMode;           // 0 = mati, 1 = normal, 2 = cepat (terbang bebas tembus blok)
         public int teleportDelay;      // >0 = menunggu ketukan untuk teleport
         private bool menuGiven;
 
-        private bool Flying => charmEquipped || flyCheat;
+        private bool Flying => charmEquipped;
 
         public void StartDash(Vector2 dir) {
             dashDir = dir.SafeNormalize(Vector2.UnitX);
@@ -37,7 +38,44 @@ namespace ImpalerMod.Players
         }
 
         // Crimson Dash: menerjang cepat ke arah kursor, kebal sebentar
+        public void TurnOffAll() {
+            godMode = infMana = infAmmo = false;
+            quickRespawn = extraDamage = superSpeed = superJump = noFall = false;
+            infMinions = turboMining = fullVision = xray = infJumps = false;
+            flyMode = 0;
+        }
+
         public override void PreUpdateMovement() {
+            // lompat tanpa batas di udara
+            if (infJumps && Player.controlJump && Player.releaseJump && Player.velocity.Y != 0f && !Player.dead) {
+                Player.velocity.Y = -Player.jumpSpeed - Player.jumpSpeedBoost;
+                Player.jump = Player.jumpHeight;
+                for (int i = 0; i < 6; i++) {
+                    Dust d = Dust.NewDustDirect(Player.BottomLeft, Player.width, 4, DustID.Cloud, 0f, 2f, 100, default, 1.2f);
+                    d.noGravity = true;
+                }
+            }
+
+            // Fly: terbang bebas ke segala arah sesuai joystick, menembus blok
+            if (flyMode > 0 && dashTimer <= 0 && !Player.dead) {
+                float speed = flyMode == 2 ? 26f : 10f;
+                float dx = (Player.controlRight ? 1f : 0f) - (Player.controlLeft ? 1f : 0f);
+                float dy = (Player.controlDown ? 1f : 0f) - ((Player.controlUp || Player.controlJump) ? 1f : 0f);
+                Vector2 dir = new Vector2(dx, dy);
+                if (dir != Vector2.Zero)
+                    dir.Normalize();
+                Vector2 np = Player.position + dir * speed;
+                np.X = MathHelper.Clamp(np.X, 16f * 12f, 16f * (Main.maxTilesX - 12) - Player.width);
+                np.Y = MathHelper.Clamp(np.Y, 16f * 12f, 16f * (Main.maxTilesY - 12) - Player.height);
+                Player.position = np;
+                Player.velocity = Vector2.Zero;
+                Player.fallStart = (int)(Player.position.Y / 16f);
+                Player.noFallDmg = true;
+                if (dx != 0f)
+                    Player.direction = dx > 0f ? 1 : -1;
+                return;
+            }
+
             if (dashTimer <= 0)
                 return;
             dashTimer--;
@@ -74,7 +112,8 @@ namespace ImpalerMod.Players
             tag["superSpeed"] = superSpeed;
             tag["superJump"] = superJump;
             tag["noFall"] = noFall;
-            tag["flyCheat"] = flyCheat;
+            tag["flyMode"] = flyMode;
+            tag["infJumps"] = infJumps;
             tag["infMinions"] = infMinions;
             tag["turboMining"] = turboMining;
             tag["fullVision"] = fullVision;
@@ -98,7 +137,8 @@ namespace ImpalerMod.Players
             superSpeed = tag.GetBool("superSpeed");
             superJump = tag.GetBool("superJump");
             noFall = tag.GetBool("noFall");
-            flyCheat = tag.GetBool("flyCheat");
+            flyMode = tag.GetInt("flyMode");
+            infJumps = tag.GetBool("infJumps");
             infMinions = tag.GetBool("infMinions");
             turboMining = tag.GetBool("turboMining");
             fullVision = tag.GetBool("fullVision");
